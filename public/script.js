@@ -95,25 +95,277 @@ document.addEventListener('DOMContentLoaded', function () {
     });
   });
 
-  function initEngagementTracking() {
-    function tteTrack(eventName, meta) {
-      window.dispatchEvent(new CustomEvent('tte:track', { detail: { eventName, meta } }));
+  function tteTrack(eventName, meta) {
+    window.dispatchEvent(new CustomEvent('tte:track', { detail: { eventName, meta } }));
+  }
+
+  window.addEventListener('tte:track', function (event) {
+    const detail = event.detail || {};
+    const eventName = detail.eventName || '';
+    const meta = detail.meta || {};
+    if (!eventName) return;
+
+    window.dataLayer = window.dataLayer || [];
+    window.dataLayer.push({ event: eventName, ...meta });
+
+    if (typeof gtag === 'function') {
+      gtag('event', eventName, meta);
+    }
+  });
+
+  // ---- Cloudflare Turnstile (form spam check) ----
+  // A form only contains a [data-turnstile-sitekey] mount point when a site
+  // key was configured at build time; without one everything below is inert.
+  // The server decides whether a token is required, so this code never
+  // blocks a submission itself: it attaches a token when it has one.
+  const TURNSTILE_SRC = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+  const TURNSTILE_WAIT_MS = 10000;
+  const turnstileEntries = [];
+  let turnstileScriptState = 'idle';
+
+  function settleTurnstile(entry) {
+    const waiters = entry.waiters;
+    entry.waiters = [];
+    waiters.forEach(function (resolveWaiter) {
+      resolveWaiter();
+    });
+  }
+
+  function failTurnstile(entry) {
+    entry.token = '';
+    entry.failed = true;
+    settleTurnstile(entry);
+  }
+
+  function renderTurnstile(entry) {
+    if (entry.widgetId !== null || !window.turnstile) return;
+    const width = entry.slot.clientWidth;
+    try {
+      entry.widgetId = window.turnstile.render(entry.slot, {
+        sitekey: entry.slot.getAttribute('data-turnstile-sitekey'),
+        action: entry.slot.getAttribute('data-turnstile-action') || undefined,
+        theme: 'light',
+        // The standard widget needs 300px; narrow phones get the compact one.
+        size: width > 0 && width < 300 ? 'compact' : 'flexible',
+        callback: function (token) {
+          entry.token = token;
+          entry.failed = false;
+          settleTurnstile(entry);
+        },
+        'expired-callback': function () {
+          entry.token = '';
+        },
+        'timeout-callback': function () {
+          entry.token = '';
+        },
+        'error-callback': function () {
+          failTurnstile(entry);
+          return true;
+        },
+        'unsupported-callback': function () {
+          failTurnstile(entry);
+        },
+      });
+    } catch {
+      failTurnstile(entry);
+    }
+  }
+
+  function loadTurnstile() {
+    if (turnstileScriptState !== 'idle' || !turnstileEntries.length) return;
+    turnstileScriptState = 'loading';
+    const script = document.createElement('script');
+    script.src = TURNSTILE_SRC;
+    script.async = true;
+    script.onload = function () {
+      turnstileScriptState = 'ready';
+      turnstileEntries.forEach(renderTurnstile);
+    };
+    script.onerror = function () {
+      // Blocked by an ad blocker or network filter, or Cloudflare is down.
+      turnstileScriptState = 'failed';
+      turnstileEntries.forEach(failTurnstile);
+    };
+    document.head.appendChild(script);
+  }
+
+  // Resolves with a token, or '' if none arrives within TURNSTILE_WAIT_MS.
+  function turnstileToken(entry) {
+    return new Promise(function (resolve) {
+      if (!entry || entry.token || entry.failed) {
+        resolve(entry ? entry.token : '');
+        return;
+      }
+      loadTurnstile();
+      let settled = false;
+      const finish = function () {
+        if (settled) return;
+        settled = true;
+        window.clearTimeout(timer);
+        resolve(entry.token);
+      };
+      const timer = window.setTimeout(finish, TURNSTILE_WAIT_MS);
+      entry.waiters.push(finish);
+    });
+  }
+
+  // A token is single-use: once a request has gone out, get a fresh one.
+  function resetTurnstile(entry) {
+    if (!entry) return;
+    entry.token = '';
+    if (entry.widgetId === null || !window.turnstile) return;
+    entry.failed = false;
+    try {
+      window.turnstile.reset(entry.widgetId);
+    } catch {
+      entry.failed = true;
+    }
+  }
+
+  // Bound right away rather than with the deferred tracking below: until
+  // this handler is attached a submit is a plain browser POST, which can
+  // carry neither a spam-check token nor the timing field.
+  document.querySelectorAll('form[data-enhanced-form]').forEach(function (form) {
+    const submitButton = form.querySelector('button[type="submit"]');
+    const status = form.querySelector('[data-form-status]');
+    const originalLabel = submitButton ? submitButton.textContent : '';
+    const turnstileSlot = form.querySelector('[data-turnstile-sitekey]');
+    let turnstileEntry = null;
+    let submitting = false;
+
+    if (turnstileSlot) {
+      turnstileEntry = { slot: turnstileSlot, widgetId: null, token: '', failed: false, waiters: [] };
+      turnstileEntries.push(turnstileEntry);
+      form.addEventListener('focusin', loadTurnstile, { once: true });
+      form.addEventListener('pointerdown', loadTurnstile, { once: true, passive: true });
     }
 
-    window.addEventListener('tte:track', function (event) {
-      const detail = event.detail || {};
-      const eventName = detail.eventName || '';
-      const meta = detail.meta || {};
-      if (!eventName) return;
+    function setStatus(message, state) {
+      if (!status) return;
+      status.textContent = message;
+      status.setAttribute('data-state', state);
+    }
 
-      window.dataLayer = window.dataLayer || [];
-      window.dataLayer.push({ event: eventName, ...meta });
-
-      if (typeof gtag === 'function') {
-        gtag('event', eventName, meta);
+    function setBusy(busy) {
+      if (!submitButton) return;
+      submitButton.disabled = busy;
+      if (busy) {
+        submitButton.setAttribute('aria-busy', 'true');
+        submitButton.textContent = 'Submitting...';
+      } else {
+        submitButton.removeAttribute('aria-busy');
+        submitButton.textContent = originalLabel;
       }
+    }
+
+    form.addEventListener('submit', function (event) {
+      const requiredFields = form.querySelectorAll('[required]');
+      let invalidField = null;
+      requiredFields.forEach(function (field) {
+        if (invalidField) return;
+        const isCheckable = field.type === 'checkbox' || field.type === 'radio';
+        const isMissing = isCheckable ? !field.checked : !field.value || !field.value.trim();
+        if (isMissing) invalidField = field;
+      });
+
+      if (invalidField) {
+        event.preventDefault();
+        setStatus('Please complete all required fields before submitting.', 'error');
+        invalidField.focus();
+        return;
+      }
+
+      // Progressive enhancement: when fetch is available, submit via AJAX so
+      // success and error states surface inline. Without fetch, fall through
+      // to a normal browser POST and let the server answer with a page.
+      if (typeof window.fetch !== 'function') {
+        setStatus("Submitting your request. We'll follow up shortly.", 'success');
+        return;
+      }
+
+      event.preventDefault();
+      if (submitting) return;
+      submitting = true;
+      setBusy(true);
+      const waitingOnCheck = turnstileEntry && !turnstileEntry.token && !turnstileEntry.failed;
+      setStatus(waitingOnCheck ? 'Running a quick spam check...' : 'Sending...', 'pending');
+
+      const action = form.getAttribute('action') || '/api/contact';
+      turnstileToken(turnstileEntry)
+        .then(function (token) {
+          setStatus('Sending...', 'pending');
+          const body = new FormData(form);
+          // Milliseconds since the page started loading; the server treats
+          // an implausibly fast submission as a bot signal.
+          body.set('_elapsed', String(Math.round(window.performance.now())));
+          if (turnstileEntry) {
+            if (token) body.set('cf-turnstile-response', token);
+            else body.delete('cf-turnstile-response');
+          }
+          return fetch(action, {
+            method: 'POST',
+            body: body,
+            headers: { Accept: 'application/json' },
+            credentials: 'same-origin',
+          });
+        })
+        .then(function (response) {
+          return response
+            .json()
+            .catch(function () {
+              // Not our JSON (an interstitial or proxy page): never report
+              // that as a delivered request.
+              return { ok: false };
+            })
+            .then(function (json) {
+              return { response: response, json: json };
+            });
+        })
+        .then(function (result) {
+          if (result.response.ok && result.json.ok === true) {
+            setStatus(result.json.message || "Thanks — we'll respond within one business day.", 'success');
+            form.reset();
+            tteTrack('generate_lead', { formName: form.getAttribute('name') || 'unnamed' });
+          } else if (result.response.status === 403 && turnstileEntry && turnstileEntry.failed) {
+            setStatus(
+              "Our spam check couldn't load. An ad blocker or privacy filter may be blocking it. Please call or text (616) 334-7159, or pause the blocker and reload this page.",
+              'error'
+            );
+          } else {
+            const message =
+              result.json && result.json.error
+                ? result.json.error
+                : 'Something went wrong. Please call (616) 334-7159 or email info@toptier-electrical.com.';
+            setStatus(message, 'error');
+          }
+        })
+        .catch(function () {
+          setStatus('Network error. Please call (616) 334-7159 or email info@toptier-electrical.com.', 'error');
+        })
+        .then(function () {
+          resetTurnstile(turnstileEntry);
+          setBusy(false);
+          submitting = false;
+        });
     });
 
+    form.addEventListener('invalid', function (event) {
+      event.preventDefault();
+      setStatus('Please fix highlighted fields and try again.', 'error');
+    });
+  });
+
+  if (turnstileEntries.length) {
+    // Start the check shortly after load so a token is usually ready by the
+    // time the form is filled in, without competing with first paint.
+    window.setTimeout(loadTurnstile, 2500);
+    // A page restored from the back/forward cache still holds a spent token.
+    window.addEventListener('pageshow', function (event) {
+      if (event.persisted) turnstileEntries.forEach(resetTurnstile);
+    });
+  }
+
+  function initEngagementTracking() {
     function trackCta(target) {
       if (!target) {
         return;
@@ -164,101 +416,6 @@ document.addEventListener('DOMContentLoaded', function () {
         tteTrack('form_submit', {
           formName: form.getAttribute('name') || 'unnamed',
         });
-      });
-    });
-
-    document.querySelectorAll('form[data-enhanced-form]').forEach(function (form) {
-      const submitButton = form.querySelector('button[type="submit"]');
-      const status = form.querySelector('[data-form-status]');
-      const originalLabel = submitButton ? submitButton.textContent : '';
-
-      function setStatus(message, state) {
-        if (!status) return;
-        status.textContent = message;
-        status.setAttribute('data-state', state);
-      }
-
-      function setBusy(busy) {
-        if (!submitButton) return;
-        submitButton.disabled = busy;
-        if (busy) {
-          submitButton.setAttribute('aria-busy', 'true');
-          submitButton.textContent = 'Submitting...';
-        } else {
-          submitButton.removeAttribute('aria-busy');
-          submitButton.textContent = originalLabel;
-        }
-      }
-
-      form.addEventListener('submit', function (event) {
-        const requiredFields = form.querySelectorAll('[required]');
-        let invalidField = null;
-        requiredFields.forEach(function (field) {
-          if (invalidField) return;
-          const isCheckable = field.type === 'checkbox' || field.type === 'radio';
-          const isMissing = isCheckable ? !field.checked : !field.value || !field.value.trim();
-          if (isMissing) invalidField = field;
-        });
-
-        if (invalidField) {
-          event.preventDefault();
-          setStatus('Please complete all required fields before submitting.', 'error');
-          invalidField.focus();
-          return;
-        }
-
-        // Progressive enhancement: when fetch is available, submit via AJAX so
-        // success and error states surface inline. Without fetch, fall through
-        // to a normal browser POST and let the server redirect.
-        if (typeof window.fetch !== 'function') {
-          setStatus("Submitting your request. We'll follow up shortly.", 'success');
-          return;
-        }
-
-        event.preventDefault();
-        setStatus('Sending...', 'pending');
-        setBusy(true);
-
-        const action = form.getAttribute('action') || '/api/contact';
-        fetch(action, {
-          method: 'POST',
-          body: new FormData(form),
-          headers: { Accept: 'application/json' },
-          credentials: 'same-origin',
-        })
-          .then(function (response) {
-            return response
-              .json()
-              .catch(function () {
-                return { ok: response.ok };
-              })
-              .then(function (json) {
-                return { response: response, json: json };
-              });
-          })
-          .then(function (result) {
-            if (result.response.ok && result.json.ok !== false) {
-              setStatus(result.json.message || "Thanks — we'll respond within one business day.", 'success');
-              form.reset();
-            } else {
-              const message =
-                result.json && result.json.error
-                  ? result.json.error
-                  : 'Something went wrong. Please call (616) 334-7159 or email info@toptier-electrical.com.';
-              setStatus(message, 'error');
-            }
-          })
-          .catch(function () {
-            setStatus('Network error. Please call (616) 334-7159 or email info@toptier-electrical.com.', 'error');
-          })
-          .then(function () {
-            setBusy(false);
-          });
-      });
-
-      form.addEventListener('invalid', function (event) {
-        event.preventDefault();
-        setStatus('Please fix highlighted fields and try again.', 'error');
       });
     });
   }

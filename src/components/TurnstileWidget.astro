@@ -1,0 +1,31 @@
+---
+// Mount point for the Cloudflare Turnstile spam check on a lead form.
+//
+// Renders nothing unless PUBLIC_TURNSTILE_SITE_KEY is set in the build
+// environment (Cloudflare Pages → Settings → Environment variables), so
+// builds without the key — CI, previews, local — ship the forms exactly
+// as before. public/script.js finds this element, loads Turnstile on
+// demand, and attaches the token to the submission; functions/api/contact.ts
+// verifies it. See docs/contact-form-setup.md.
+interface Props {
+  /** Short label reported back by Turnstile analytics (letters, digits, - and _). */
+  action: string;
+}
+
+const { action } = Astro.props;
+const siteKey = (import.meta.env.PUBLIC_TURNSTILE_SITE_KEY || process.env.PUBLIC_TURNSTILE_SITE_KEY || '').trim();
+---
+
+{
+  siteKey && (
+    <>
+      <div class="tte-turnstile" data-turnstile-sitekey={siteKey} data-turnstile-action={action} />
+      <noscript>
+        <p class="tte-turnstile-noscript">
+          This form uses a quick automated spam check that needs JavaScript. If it is turned off, please call or text us
+          instead.
+        </p>
+      </noscript>
+    </>
+  )
+}

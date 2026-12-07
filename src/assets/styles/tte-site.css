@@ -2836,6 +2836,27 @@ body.menu-open {
   }
 }
 
+/* Cloudflare Turnstile spam check (lead forms). Height is reserved so the
+   submit button does not jump when the widget renders: 65px for the
+   standard widget, 140px for the compact one used on narrow phones. */
+.tte-turnstile {
+  min-height: 65px;
+  margin: 0.25rem 0 0.75rem;
+}
+.contact-form .tte-turnstile {
+  margin: 0;
+}
+@media (max-width: 399px) {
+  .tte-turnstile {
+    min-height: 140px;
+  }
+}
+.tte-turnstile-noscript {
+  margin: 0;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+
 /* Sticky CTA safe-area protection */
 .sticky-bar {
   padding-bottom: calc(0.75rem + env(safe-area-inset-bottom));
