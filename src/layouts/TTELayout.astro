@@ -67,6 +67,9 @@ const analyticsHeadHtml = [
 const normalizePath = (path: string) => {
   if (!path || path === '/') return '/';
   let next = path.replace(/\.html$/i, '');
+  // The home page prerenders as `/index.html`; without this its
+  // breadcrumb JSON-LD advertised `/index`, a URL that 301s to `/`.
+  next = next.replace(/\/index$/i, '');
   if (next.length > 1 && next.endsWith('/')) next = next.slice(0, -1);
   return next || '/';
 };
@@ -77,15 +80,23 @@ const resolvedOgTitle = ogTitle || title;
 const resolvedOgDescription = ogDescription || description;
 
 const pathSegments = resolvedPath.split('/').filter(Boolean);
+// `/category` and `/tag` are URL prefixes, not pages: only
+// `/category/<slug>` and `/tag/<slug>` exist. Leaving them out keeps
+// the auto-generated BreadcrumbList from pointing at a 404.
+const nonPageSegments = new Set(['category', 'tag']);
 const autoBreadcrumbItems = [
   { name: 'Home', item: `${siteUrl}/` },
-  ...pathSegments.map((segment, index) => ({
-    name: segment
-      .split('-')
-      .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-      .join(' '),
-    item: `${siteUrl}/${pathSegments.slice(0, index + 1).join('/')}`,
-  })),
+  ...pathSegments
+    .map((segment, index) => ({
+      segment,
+      name: segment
+        .split('-')
+        .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+        .join(' '),
+      item: `${siteUrl}/${pathSegments.slice(0, index + 1).join('/')}`,
+    }))
+    .filter(({ segment }, index) => !(index === 0 && nonPageSegments.has(segment)))
+    .map(({ name, item }) => ({ name, item })),
 ];
 const resolvedBreadcrumbs = breadcrumbItems ?? autoBreadcrumbItems;
 // Only render the visible breadcrumb nav when the caller explicitly

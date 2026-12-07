@@ -1,57 +1,50 @@
-# Cloudflare Pages _redirects supports path redirects only.
+# Cloudflare Pages _redirects: path redirects only. Rules are evaluated
+# top to bottom and the first match wins.
 #
-# Host/protocol canonicalization belongs in Cloudflare zone Redirect
-# Rules / Bulk Redirects, not here:
-#   - apex (toptier-electrical.com) → https://www.toptier-electrical.com
-#     (308 Permanent Redirect, preserve path + query)
-#   - http://* → https://* (Cloudflare's "Always Use HTTPS" toggle)
+# Host and protocol canonicalization does NOT live here (this file
+# cannot match on host or scheme). functions/_middleware.ts 308s the
+# apex host and plain-http requests to https://www.toptier-electrical.com
+# with path and query preserved, and it runs before these rules.
 #
 # Canonical host is `www.toptier-electrical.com`. Every sitemap entry,
-# OG URL, and `<link rel="canonical">` already points there. Google's
-# URL Inspection consistently selects www over apex due to external
-# authority signals (GBP, citations, social), so we match that choice
-# at the technical layer too.
+# OG URL, and `<link rel="canonical">` points there.
 #
-# If apex starts returning 200 again without a redirect, expect Google
-# Search Console to surface "Duplicate, Google chose different
-# canonical than user" on apex URLs. The fix is to add the apex → www
-# 308 rule above.
+# Ordering: static rules first, placeholder rules last. Each legacy
+# source also has a trailing-slash twin that goes straight to the final
+# URL; without the twin, `/old/` would match the placeholder rule first
+# and take two hops (`/old/` -> `/old` -> final).
+# scripts/check-redirect-resolution.mjs enforces single-hop resolution
+# against the built site.
 
-# Legacy entry aliases (keep minimal)
-# Trailing-slash canonicalization. build.format:'file' emits only the
-# no-slash form, but GSC shows 27 legacy trailing-slash URLs still
-# indexed (e.g. /commercial/ with 263 impressions) that currently 404.
-# 301 them to the canonical form so equity consolidates instead of
-# evaporating. Placeholders match a single path segment; deeper paths
-# get their own rules. First match wins.
-/blog/:slug/ /blog/:slug 301
-/projects/:slug/ /projects/:slug 301
-/glossary/:slug/ /glossary/:slug 301
-/tools/:slug/ /tools/:slug 301
-/category/:slug/:page/ /category/:slug/:page 301
-/category/:slug/ /category/:slug 301
-/tag/:slug/:page/ /tag/:slug/:page 301
-/tag/:slug/ /tag/:slug 301
-/:page/ /:page 301
-
+# Legacy entry aliases
 /index / 301
+/index/ / 301
 /index.html / 301
 /home / 301
+/home/ / 301
 
-# Optional: true legacy semantic redirects (only if these URLs were used historically)
+# Legacy semantic redirects
 /pricing /services 301
+/pricing/ /services 301
 /financing /booking 301
+/financing/ /booking 301
 /sitemap.xml /sitemap-index.xml 301
 
-# Legacy clean blog slugs -> canonical blog-* slugs (edge 301 to avoid static HTML soft redirects)
+# Legacy clean blog slugs -> canonical blog-* slugs
 /blog/electrical-safety-tips /blog/blog-electrical-safety 301
+/blog/electrical-safety-tips/ /blog/blog-electrical-safety 301
 /blog/ev-charger-installation-guide /blog/blog-ev-charging 301
+/blog/ev-charger-installation-guide/ /blog/blog-ev-charging 301
 /blog/winter-generator-readiness /blog/blog-generator-readiness 301
+/blog/winter-generator-readiness/ /blog/blog-generator-readiness 301
 /blog/signs-you-need-panel-upgrade /blog/blog-panel-upgrade-signs 301
+/blog/signs-you-need-panel-upgrade/ /blog/blog-panel-upgrade-signs 301
 /blog/how-to-choose-right-electrician /blog/blog-right-electrician 301
+/blog/how-to-choose-right-electrician/ /blog/blog-right-electrician 301
 /blog/whole-home-surge-protection /blog/blog-surge-protection 301
+/blog/whole-home-surge-protection/ /blog/blog-surge-protection 301
 
-# Legacy logo file locations → astrowind public/images/logos
+# Legacy logo file locations -> public/images/logos
 /TopTierElectrical_Primary_Black_2048.png /images/logos/TopTierElectrical_Primary_FlatGold_512.png 301
 /TopTierElectrical_Primary_FlatGold_2048.png /images/logos/TopTierElectrical_Primary_FlatGold_512.png 301
 /TopTierElectrical_Primary_FlatGold_4096.png /images/logos/TopTierElectrical_Primary_FlatGold_512.png 301
@@ -61,13 +54,39 @@
 
 # Canonical consolidation
 /testimonials /reviews 301
+/testimonials/ /reviews 301
 
 /electrician-ada /electrician-ada-mi 301
+/electrician-ada/ /electrician-ada-mi 301
 /electrician-holland /electrician-holland-mi 301
+/electrician-holland/ /electrician-holland-mi 301
 /electrician-grand-rapids /electrician-grand-rapids-mi 301
+/electrician-grand-rapids/ /electrician-grand-rapids-mi 301
 /electrician-byron-center /electrician-byron-center-mi 301
+/electrician-byron-center/ /electrician-byron-center-mi 301
 /electrician-zeeland /electrician-zeeland-mi 301
+/electrician-zeeland/ /electrician-zeeland-mi 301
 /electrician-saugatuck-douglas /electrician-saugatuck-mi 301
+/electrician-saugatuck-douglas/ /electrician-saugatuck-mi 301
 /electrician-hudsonville /electrician-hudsonville-mi 301
+/electrician-hudsonville/ /electrician-hudsonville-mi 301
 /electrician-allegan /electrician-allegan-mi 301
+/electrician-allegan/ /electrician-allegan-mi 301
 /projects/ada-mi-custom-home-and-horse-barn /projects 301
+/projects/ada-mi-custom-home-and-horse-barn/ /projects 301
+
+# Trailing-slash canonicalization (placeholder rules, kept last).
+# build.format:'file' emits only the no-slash form. Cloudflare Pages
+# already 308s `/foo/` to `/foo` when foo.html exists; these rules pin
+# the status to 301 and are harmless where the automatic handling would
+# have applied anyway. A placeholder matches exactly one path segment;
+# deeper paths get their own rules.
+/blog/:slug/ /blog/:slug 301
+/projects/:slug/ /projects/:slug 301
+/glossary/:slug/ /glossary/:slug 301
+/tools/:slug/ /tools/:slug 301
+/category/:slug/:page/ /category/:slug/:page 301
+/category/:slug/ /category/:slug 301
+/tag/:slug/:page/ /tag/:slug/:page 301
+/tag/:slug/ /tag/:slug 301
+/:page/ /:page 301

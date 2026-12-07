@@ -49,7 +49,6 @@ export default defineConfig({
         if (page.endsWith('/thank-you')) return false;
         if (page.includes('/tag/')) return false; // noindex by design
         if (page.includes('/category/')) return false; // noindex — thin auto-listings that compete with hubs
-        if (page.endsWith('/decapcms') || page.includes('/decapcms/')) return false;
         if (page.endsWith('/panel-upgrade-quote')) return false; // noindex — paid-ads landing page
         if (page.endsWith('/fast-estimate')) return false; // noindex — conversion funnel utility page
         return true;

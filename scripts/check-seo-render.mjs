@@ -22,7 +22,7 @@ const titleMap = new Map();
 const metaMap = new Map();
 const issues = [];
 const warnings = [];
-const excludedRoutePrefixes = ['/tag/', '/category/', '/decapcms'];
+const excludedRoutePrefixes = ['/tag/', '/category/'];
 const excludedExactRoutes = ['/404'];
 
 const decodeEntities = (s) =>
