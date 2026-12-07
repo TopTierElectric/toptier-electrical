@@ -52,6 +52,15 @@ jobs:
       - name: Check route governance
         run: npm run check:route-governance
 
+      - name: Check Cloudflare redirect syntax
+        run: npm run check:redirects-cloudflare
+
+      - name: Check redirect resolution against the build
+        run: npm run check:redirect-resolution
+
+      - name: Test contact form function
+        run: npm run test:contact-function
+
       - name: Check review schema policy
         run: npm run check:review-schema-policy
 

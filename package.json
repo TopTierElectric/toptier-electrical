@@ -34,6 +34,8 @@
     "verify:site-config": "node scripts/validate-site-config.mjs",
     "check:workflows": "node scripts/check-workflows.mjs",
     "check:redirects-cloudflare": "node scripts/check-redirects-cloudflare.mjs",
+    "check:redirect-resolution": "node scripts/check-redirect-resolution.mjs",
+    "test:contact-function": "node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/test-contact-function.mjs",
     "check:navigation-sim": "node scripts/check-navigation-sim.mjs",
     "check:performance-budgets": "node scripts/check-performance-budgets.mjs",
     "localseo:ci": "node scripts/local-seo-audit.mjs",
