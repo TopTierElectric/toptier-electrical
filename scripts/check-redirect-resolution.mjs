@@ -1,24 +1,34 @@
 // Post-build redirect resolution gate.
 //
 // scripts/check-redirects-cloudflare.mjs validates the *syntax* of
-// public/_redirects. This gate validates *behaviour*: it simulates how
-// Cloudflare Pages resolves a request (the _redirects rules in order,
-// first match wins, then Pages' automatic HTML handling) against the
-// built site in dist/ and fails when
+// public/_redirects. This gate validates *behaviour* on the canonical host:
+// it simulates how Cloudflare Pages resolves a request (the _redirects
+// rules in order, first match wins, then Pages' automatic HTML handling)
+// against the built site in dist/ and fails when
 //   - a redirect rule's source is a live page (the rule shadows it),
 //   - a rule is shadowed by an earlier rule and can never fire,
 //   - a rule ends in a 404, a loop, or a multi-hop chain,
+//   - a legacy source and its trailing-slash twin disagree on where they go,
 //   - the trailing-slash form of a live page or of a legacy redirect
 //     source does not reach its final URL in exactly one hop,
-//   - an internal link, sitemap URL, canonical tag, or BreadcrumbList
-//     item points at a URL that redirects or 404s.
+//   - an on-site URL in a link, form action, canonical or alternate link,
+//     og:url, JSON-LD block, RSS feed or sitemap redirects, 404s, or is
+//     written with a non-canonical host or scheme.
+//
+// Not modelled here: the host hop (apex, http, pages.dev to https://www),
+// which functions/_middleware.ts performs and scripts/test-middleware.mjs
+// covers, and Function routes, which are taken from the functions/ tree.
 //
 // Run after `npm run build`: node scripts/check-redirect-resolution.mjs
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 
 const DIST = process.argv[2] || 'dist';
+const FUNCTIONS = process.argv[3] || 'functions';
 const ORIGIN = 'https://www.toptier-electrical.com';
+// Every spelling of this site's own hosts. Only ORIGIN is canonical; the
+// rest redirect, so they must not appear in links, canonicals or schema.
+const OWN_HOST_RE = /^(?:https?:)?\/\/(?:www\.)?toptier-electrical\.(?:com|pages\.dev)(?=[/?#]|$)/i;
 const MAX_HOPS = 10;
 
 if (!existsSync(join(DIST, '_redirects'))) {
@@ -51,6 +61,38 @@ for (const asset of assetPaths) {
   else filePages.add(asset.slice(0, -'.html'.length));
 }
 
+// Routes answered by Pages Functions (functions/api/health.ts -> /api/health).
+// A file whose name starts with an underscore is middleware or a helper.
+const functionRoutes = new Set();
+if (existsSync(FUNCTIONS)) {
+  for (const file of walk(FUNCTIONS)) {
+    const route = '/' + relative(FUNCTIONS, file).split('\\').join('/');
+    if (!/\.(?:ts|js|mjs|tsx|jsx)$/.test(route) || route.split('/').some((part) => part.startsWith('_'))) continue;
+    functionRoutes.add(route.replace(/\.(?:ts|js|mjs|tsx|jsx)$/, '').replace(/\/index$/, '') || '/');
+  }
+}
+
+// Compiles a _redirects source the way Cloudflare does: `*` matches
+// anything (captured as :splat), `:name` matches one path segment.
+function compileSource(from) {
+  const names = [];
+  const pattern = from
+    .split(/(\*|:[A-Za-z]\w*)/)
+    .map((part) => {
+      if (part === '*') {
+        names.push('splat');
+        return '(.*)';
+      }
+      if (/^:[A-Za-z]\w*$/.test(part)) {
+        names.push(part.slice(1));
+        return '([^/]+)';
+      }
+      return part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    })
+    .join('');
+  return { regex: new RegExp(`^${pattern}$`), names };
+}
+
 const rules = [];
 readFileSync(join(DIST, '_redirects'), 'utf8')
   .split(/\r?\n/)
@@ -58,40 +100,28 @@ readFileSync(join(DIST, '_redirects'), 'utf8')
     const text = line.trim();
     if (!text || text.startsWith('#')) return;
     const [from, to, status] = text.split(/\s+/);
-    rules.push({ line: index + 1, from, to, status: Number(status || 302) });
+    rules.push({ line: index + 1, from, to, status: Number(status || 302), ...compileSource(from) });
   });
 
-function matchRule(rule, path) {
-  const fromSegments = rule.from.split('/');
-  const pathSegments = path.split('/');
-  const params = {};
-  for (let i = 0; i < fromSegments.length; i++) {
-    const segment = fromSegments[i];
-    if (segment === '*') {
-      params.splat = pathSegments.slice(i).join('/');
-      return params;
-    }
-    if (i >= pathSegments.length) return null;
-    if (segment.startsWith(':')) {
-      if (pathSegments[i] === '') return null;
-      params[segment.slice(1)] = pathSegments[i];
-    } else if (segment !== pathSegments[i]) {
-      return null;
-    }
-  }
-  return fromSegments.length === pathSegments.length ? params : null;
+function applyRule(rule, path) {
+  const match = rule.regex.exec(path);
+  if (!match) return null;
+  const params = Object.fromEntries(rule.names.map((name, index) => [name, match[index + 1]]));
+  return rule.to.replace(/:([A-Za-z]\w*)/g, (whole, key) => (key in params ? params[key] : whole));
 }
 
-function applyRule(rule, params) {
-  return rule.to.replace(/:([A-Za-z_]+)/g, (whole, key) => (key in params ? params[key] : whole));
-}
+const isExternal = (target) => /^[a-z][a-z0-9+.-]*:/i.test(target) || target.startsWith('//');
+// A redirect target may carry a query or fragment; resolution continues
+// from its path.
+const pathOf = (target) => target.split('#')[0].split('?')[0] || '/';
 
 function step(path) {
   for (const rule of rules) {
-    const params = matchRule(rule, path);
-    if (params) {
-      return { type: 'redirect', to: applyRule(rule, params), status: rule.status, via: `_redirects:${rule.line}` };
-    }
+    const to = applyRule(rule, path);
+    if (to === null) continue;
+    // A 200 rule is a rewrite: the visitor is served content at this URL.
+    if (rule.status === 200) return { type: '200' };
+    return { type: 'redirect', to, status: rule.status, via: `_redirects:${rule.line}` };
   }
   if (path.endsWith('/index.html') && assetPaths.has(path)) {
     return { type: 'redirect', to: path.slice(0, -'index.html'.length), status: 308, via: 'pages-html-handling' };
@@ -105,7 +135,9 @@ function step(path) {
   if (!path.endsWith('/') && !filePages.has(path) && dirIndexPages.has(`${path}/`)) {
     return { type: 'redirect', to: `${path}/`, status: 308, via: 'pages-html-handling' };
   }
-  if (filePages.has(path) || dirIndexPages.has(path) || assetPaths.has(path)) return { type: '200' };
+  if (filePages.has(path) || dirIndexPages.has(path) || assetPaths.has(path) || functionRoutes.has(path)) {
+    return { type: '200' };
+  }
   return { type: '404' };
 }
 
@@ -117,10 +149,11 @@ function resolve(path) {
     const result = step(current);
     if (result.type !== 'redirect') return { final: current, result: result.type, hops };
     hops.push(`${current} -[${result.status} ${result.via}]-> ${result.to}`);
-    if (/^https?:\/\//.test(result.to)) return { final: result.to, result: 'external', hops };
-    if (seen.has(result.to)) return { final: result.to, result: 'LOOP', hops };
-    seen.add(result.to);
-    current = result.to;
+    if (isExternal(result.to)) return { final: result.to, result: 'external', hops };
+    const next = pathOf(result.to);
+    if (seen.has(next)) return { final: next, result: 'LOOP', hops };
+    seen.add(next);
+    current = next;
   }
   return { final: current, result: 'TOO-MANY-HOPS', hops };
 }
@@ -128,9 +161,12 @@ function resolve(path) {
 const errors = [];
 const fail = (message) => errors.push(message);
 const describe = (r) => (r.hops.length ? ` [${r.hops.join(' ; ')}]` : '');
+// A rule may end on a live URL of this site or leave the site entirely.
+const endsWell = (resolved) => resolved.result === '200' || resolved.result === 'external';
 
 // 1. Static rules: one hop to a live URL, not shadowing a page, not shadowed.
 const staticRules = rules.filter((rule) => !rule.from.includes(':') && !rule.from.includes('*'));
+const staticBySource = new Map(staticRules.map((rule) => [rule.from, rule]));
 for (const rule of staticRules) {
   const label = `_redirects:${rule.line} (${rule.from} -> ${rule.to})`;
   if (filePages.has(rule.from) || dirIndexPages.has(rule.from)) fail(`${label}: source is a live page`);
@@ -140,16 +176,23 @@ for (const rule of staticRules) {
     continue;
   }
   const resolved = resolve(rule.from);
-  if (resolved.result !== '200') fail(`${label}: ends in ${resolved.result}${describe(resolved)}`);
+  if (!endsWell(resolved)) fail(`${label}: ends in ${resolved.result}${describe(resolved)}`);
   else if (resolved.hops.length !== 1) fail(`${label}: ${resolved.hops.length}-hop chain${describe(resolved)}`);
 }
 
-// 2. Trailing-slash form of every legacy redirect source: one hop.
+// 2. Trailing-slash form of every legacy redirect source: one hop, and to
+//    the same place with the same status as the source without the slash.
 for (const rule of staticRules) {
   if (rule.from.endsWith('/') || /\.[a-z0-9]+$/i.test(rule.from)) continue;
   const resolved = resolve(`${rule.from}/`);
-  if (resolved.result !== '200') fail(`${rule.from}/: ends in ${resolved.result}${describe(resolved)}`);
+  if (!endsWell(resolved)) fail(`${rule.from}/: ends in ${resolved.result}${describe(resolved)}`);
   else if (resolved.hops.length !== 1) fail(`${rule.from}/: ${resolved.hops.length}-hop chain${describe(resolved)}`);
+  const twin = staticBySource.get(`${rule.from}/`);
+  if (twin && (twin.to !== rule.to || twin.status !== rule.status)) {
+    fail(
+      `_redirects:${twin.line}: ${twin.from} goes to ${twin.to} (${twin.status}) but ${rule.from} goes to ${rule.to} (${rule.status})`
+    );
+  }
 }
 
 // 3. Every live page: direct 200, and its slash/no-slash twin reaches it in one hop.
@@ -170,76 +213,129 @@ for (const page of dirIndexPages) {
   }
 }
 
-// 4. Internal links, canonical tags, and BreadcrumbList items in built HTML.
-const toPath = (url) => {
-  if (url.startsWith(ORIGIN)) return url.slice(ORIGIN.length) || '/';
-  if (/^[a-z][a-z0-9+.-]*:/i.test(url) || url.startsWith('//') || url.startsWith('#')) return null;
-  return url.startsWith('/') ? url : null;
-};
-const mustBeDirect = (url, source) => {
-  const path = toPath(url);
-  if (path === null) return;
-  const clean = decodeURI(path.split('#')[0].split('?')[0] || '/');
+// 4. On-site URLs referenced by the built pages, feeds and sitemaps.
+//    Returns the site path for an on-site URL, null for anything else, and
+//    reports own-domain URLs written with the wrong host or scheme.
+const reported = new Set();
+const counts = { link: 0, canonical: 0, 'social/alternate URL': 0, schema: 0, breadcrumb: 0, feed: 0, sitemap: 0 };
+function checkUrl(rawUrl, source, kind) {
+  const url = rawUrl.trim();
+  let path;
+  if (url.startsWith(`${ORIGIN}/`) || url === ORIGIN || /^https:\/\/www\.toptier-electrical\.com[?#]/.test(url)) {
+    path = url.slice(ORIGIN.length) || '/';
+  } else if (OWN_HOST_RE.test(url)) {
+    counts[kind]++;
+    const key = `${kind}:host:${url}`;
+    if (!reported.has(key)) {
+      reported.add(key);
+      fail(`${kind} in ${source} -> ${url}: non-canonical host or scheme (redirects to ${ORIGIN})`);
+    }
+    return;
+  } else if (/^[a-z][a-z0-9+.-]*:/i.test(url) || url.startsWith('//') || !url.startsWith('/')) {
+    return; // off-site, mailto:, tel:, a fragment, or a relative path
+  } else {
+    path = url;
+  }
+  counts[kind]++;
+  const key = `${kind}:${path}`;
+  if (reported.has(key)) return;
+  let clean;
+  try {
+    clean = decodeURI(pathOf(path));
+  } catch {
+    reported.add(key);
+    fail(`${kind} in ${source} -> ${path}: malformed URL (bad percent-encoding)`);
+    return;
+  }
   const resolved = resolve(clean);
   if (resolved.result !== '200' || resolved.hops.length) {
-    fail(`${source} -> ${clean}: ${resolved.result}${describe(resolved)}`);
+    reported.add(key);
+    fail(`${kind} in ${source} -> ${clean}: ${resolved.result}${describe(resolved)}`);
   }
+}
+
+// Attribute value in any quoting style.
+const attr = (tag, name) => {
+  const match = tag.match(new RegExp(`\\s${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s"'>]+))`, 'i'));
+  return match ? (match[1] ?? match[2] ?? match[3]).replace(/&amp;/g, '&') : null;
 };
+
+// Every string in a JSON-LD document that could be an on-site URL.
+function walkJsonLd(node, visit, key = '', inBreadcrumb = false) {
+  if (typeof node === 'string') visit(node, key, inBreadcrumb);
+  else if (Array.isArray(node)) node.forEach((entry) => walkJsonLd(entry, visit, key, inBreadcrumb));
+  else if (node && typeof node === 'object') {
+    const types = [].concat(node['@type'] ?? []);
+    const breadcrumb = inBreadcrumb || types.includes('BreadcrumbList');
+    for (const [childKey, value] of Object.entries(node)) walkJsonLd(value, visit, childKey, breadcrumb);
+  }
+}
 
 const htmlFiles = files.filter((file) => file.endsWith('.html'));
-let linkCount = 0;
-let breadcrumbCount = 0;
-const reported = new Set();
-const once = (url, source, kind) => {
-  const key = `${kind}:${url}`;
-  if (reported.has(key)) return;
-  const before = errors.length;
-  mustBeDirect(url, `${kind} in ${source}`);
-  if (errors.length > before) reported.add(key);
-};
-
 for (const file of htmlFiles) {
   const page = relative(DIST, file);
   const html = readFileSync(file, 'utf8');
 
-  for (const match of html.matchAll(/<a\b[^>]*?\bhref="([^"]*)"/g)) {
-    linkCount++;
-    once(match[1].replace(/&amp;/g, '&'), page, 'link');
+  for (const match of html.matchAll(/<(a|area|form|link|meta)\b[^>]*>/gi)) {
+    const tag = match[0];
+    const name = match[1].toLowerCase();
+    if (name === 'a' || name === 'area') {
+      const href = attr(tag, 'href');
+      if (href !== null) checkUrl(href, page, 'link');
+    } else if (name === 'form') {
+      const action = attr(tag, 'action');
+      if (action !== null) checkUrl(action, page, 'link');
+    } else if (name === 'link') {
+      const rel = (attr(tag, 'rel') || '').toLowerCase();
+      const href = attr(tag, 'href');
+      if (href === null) continue;
+      if (rel === 'canonical') checkUrl(href, page, 'canonical');
+      else if (rel === 'alternate' && attr(tag, 'hreflang')) checkUrl(href, page, 'social/alternate URL');
+    } else if ((attr(tag, 'property') || '').toLowerCase() === 'og:url') {
+      const content = attr(tag, 'content');
+      if (content !== null) checkUrl(content, page, 'social/alternate URL');
+    }
   }
 
-  const canonical = html.match(/<link\b[^>]*\brel="canonical"[^>]*>/);
-  const canonicalHref = canonical && (canonical[0].match(/\bhref="([^"]+)"/) || [])[1];
-  if (canonicalHref) once(canonicalHref, page, 'canonical');
-
-  for (const match of html.matchAll(/<script\b[^>]*type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/g)) {
+  for (const match of html.matchAll(/<script\b[^>]*type="?application\/ld\+json"?[^>]*>([\s\S]*?)<\/script>/gi)) {
     let data;
     try {
       data = JSON.parse(match[1]);
-    } catch {
+    } catch (error) {
+      fail(`JSON-LD in ${page} does not parse: ${String(error.message).split('\n')[0]}`);
       continue;
     }
-    const nodes = Array.isArray(data) ? data : [data];
-    for (const node of nodes) {
-      if (!node || node['@type'] !== 'BreadcrumbList' || !Array.isArray(node.itemListElement)) continue;
-      for (const entry of node.itemListElement) {
-        const item = typeof entry.item === 'string' ? entry.item : entry.item && entry.item['@id'];
-        if (!item) continue;
-        breadcrumbCount++;
-        once(item, page, 'breadcrumb');
+    walkJsonLd(data, (value, key, inBreadcrumb) => {
+      // URL templates ("...?q={search_term_string}") are not URLs.
+      if (value.includes('{') || /\s/.test(value)) return;
+      if (!value.startsWith('/') || key === 'item' || key === 'url' || key === '@id') {
+        checkUrl(value, page, inBreadcrumb && key === 'item' ? 'breadcrumb' : 'schema');
       }
-    }
+    });
   }
 }
 
-// 5. Sitemap URLs.
-let sitemapCount = 0;
-for (const file of files.filter((f) => /sitemap-\d+\.xml$/.test(f))) {
-  for (const match of readFileSync(file, 'utf8').matchAll(/<loc>([^<]+)<\/loc>/g)) {
-    sitemapCount++;
-    if (!match[1].startsWith(ORIGIN)) fail(`sitemap URL off canonical origin: ${match[1]}`);
-    else once(match[1], relative(DIST, file), 'sitemap');
+// 5. Feeds and sitemaps.
+for (const file of files.filter((f) => /(?:^|[\\/])rss\.xml$/.test(f))) {
+  const xml = readFileSync(file, 'utf8');
+  for (const match of xml.matchAll(/<(?:link|guid)\b[^>]*>([^<]+)<\/(?:link|guid)>/g)) {
+    checkUrl(match[1], relative(DIST, file), 'feed');
   }
 }
+for (const file of files.filter((f) => /sitemap-\d+\.xml$/.test(f))) {
+  for (const match of readFileSync(file, 'utf8').matchAll(/<loc>([^<]+)<\/loc>/g)) {
+    if (!match[1].startsWith(ORIGIN)) fail(`sitemap URL off canonical origin: ${match[1]}`);
+    checkUrl(match[1], relative(DIST, file), 'sitemap');
+  }
+}
+
+// A check that looked at nothing has not passed.
+const pageCount = filePages.size + dirIndexPages.size;
+if (pageCount === 0) fail('no pages found in the build');
+if (counts.link === 0) fail('no internal links found in the build');
+if (counts.canonical === 0) fail('no canonical tags found in the build');
+if (counts.breadcrumb === 0) fail('no BreadcrumbList items found in the build');
+if (counts.sitemap === 0) fail('no sitemap URLs found in the build');
 
 if (errors.length) {
   console.error(`Redirect resolution check failed (${errors.length}):`);
@@ -248,7 +344,9 @@ if (errors.length) {
 }
 
 console.log(
-  `Redirect resolution check passed: ${rules.length} rules, ${filePages.size + dirIndexPages.size} pages, ` +
-    `${linkCount} internal links, ${breadcrumbCount} breadcrumb items, ${sitemapCount} sitemap URLs — ` +
-    'no chains, loops, shadowed rules, or links to redirected/missing URLs.'
+  `Redirect resolution check passed: ${rules.length} rules, ${pageCount} pages, ${counts.link} internal links, ` +
+    `${counts.canonical} canonicals, ${counts['social/alternate URL']} og:url/hreflang URLs, ` +
+    `${counts.breadcrumb} breadcrumb items, ${counts.schema} other schema URLs, ${counts.feed} feed URLs, ` +
+    `${counts.sitemap} sitemap URLs. On the canonical host: no chains, loops, shadowed rules, or references to ` +
+    'redirected, missing or non-canonical URLs.'
 );

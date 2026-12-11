@@ -107,16 +107,21 @@ const resolvedBreadcrumbs = breadcrumbItems ?? autoBreadcrumbItems;
 // as a fallback, which is what we want for SEO regardless.
 const hasBreadcrumbs = !!breadcrumbItems && breadcrumbItems.length > 1;
 
-const breadcrumbLd = JSON.stringify({
-  '@context': 'https://schema.org',
-  '@type': 'BreadcrumbList',
-  itemListElement: resolvedBreadcrumbs.map((entry, index) => ({
-    '@type': 'ListItem',
-    position: index + 1,
-    name: entry.name,
-    item: entry.item,
-  })),
-});
+// A trail needs at least two steps (Google's minimum for BreadcrumbList),
+// so the home page, whose trail is just "Home", emits none.
+const breadcrumbLd =
+  resolvedBreadcrumbs.length >= 2
+    ? JSON.stringify({
+        '@context': 'https://schema.org',
+        '@type': 'BreadcrumbList',
+        itemListElement: resolvedBreadcrumbs.map((entry, index) => ({
+          '@type': 'ListItem',
+          position: index + 1,
+          name: entry.name,
+          item: entry.item,
+        })),
+      })
+    : null;
 
 const electricianLd = JSON.stringify({
   '@context': 'https://schema.org',
@@ -368,9 +373,9 @@ const jsonLdScripts = rawJsonLdScripts.filter((schema) => {
     <link rel="manifest" href="/manifest.webmanifest" />
     <!-- JSON-LD Structured Data -->
     {
-      [breadcrumbLd, organizationLd, websiteLd, webPageLd, electricianLd, ...jsonLdScripts].map((ld) => (
-        <script type="application/ld+json" is:inline set:html={ld} />
-      ))
+      [breadcrumbLd, organizationLd, websiteLd, webPageLd, electricianLd, ...jsonLdScripts]
+        .filter((ld) => ld !== null)
+        .map((ld) => <script type="application/ld+json" is:inline set:html={ld} />)
     }
     <script type="application/ld+json" is:inline>
       {
