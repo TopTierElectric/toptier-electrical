@@ -1,25 +1,37 @@
 ---
 // Mount point for the Cloudflare Turnstile spam check on a lead form.
 //
-// Renders nothing unless PUBLIC_TURNSTILE_SITE_KEY is set in the build
-// environment (Cloudflare Pages → Settings → Environment variables), so
-// builds without the key — CI, previews, local — ship the forms exactly
-// as before. public/script.js finds this element, loads Turnstile on
-// demand, and attaches the token to the submission; functions/api/contact.ts
-// verifies it. See docs/contact-form-setup.md.
+// Renders nothing unless a site key is configured, so the forms ship
+// exactly as before until Turnstile is set up. The key comes from
+// `site.turnstileSiteKey` in src/data/site.json (it is a public value);
+// a PUBLIC_TURNSTILE_SITE_KEY build variable overrides it, which is how the
+// local test keys are used. public/script.js finds this element, loads
+// Turnstile on demand, and attaches the token to the submission;
+// functions/api/contact.ts verifies it, and only enforces the check when
+// the deployed page really contains this element. See
+// docs/contact-form-setup.md.
+import siteData from '~/data/site.json';
+
 interface Props {
   /** Short label reported back by Turnstile analytics (letters, digits, - and _). */
   action: string;
 }
 
 const { action } = Astro.props;
-const siteKey = (import.meta.env.PUBLIC_TURNSTILE_SITE_KEY || process.env.PUBLIC_TURNSTILE_SITE_KEY || '').trim();
+const siteKey = (
+  import.meta.env.PUBLIC_TURNSTILE_SITE_KEY ||
+  process.env.PUBLIC_TURNSTILE_SITE_KEY ||
+  siteData.site.turnstileSiteKey ||
+  ''
+).trim();
 ---
 
 {
   siteKey && (
     <>
-      <div class="tte-turnstile" data-turnstile-sitekey={siteKey} data-turnstile-action={action} />
+      <div class="tte-turnstile-wrap">
+        <div class="tte-turnstile" data-turnstile-sitekey={siteKey} data-turnstile-action={action} />
+      </div>
       <noscript>
         <p class="tte-turnstile-noscript">
           This form uses a quick automated spam check that needs JavaScript. If it is turned off, please call or text us

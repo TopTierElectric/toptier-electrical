@@ -1,4 +1,7 @@
-interface Env {
+import { formVerificationState } from '../_lib/form-verification.ts';
+import type { FormVerificationEnv, FormVerificationState } from '../_lib/form-verification.ts';
+
+interface Env extends FormVerificationEnv {
   RESEND_API_KEY?: string;
   CONTACT_RECIPIENT?: string;
   // Optional Twilio SMS alert to the owner. Active when all four are set.
@@ -8,11 +11,14 @@ interface Env {
   OWNER_PHONE?: string;
   // Optional customer auto-confirmation email. Active when truthy.
   SEND_CUSTOMER_CONFIRMATION?: string;
-  // Cloudflare Turnstile. Verification is enforced only when BOTH are set:
-  // the site key is what puts the widget in the page at build time, so a
-  // secret without a site key would reject every visitor.
+  // Cloudflare Turnstile secret. Verification is enforced only when this is
+  // set AND the deployed form pages actually contain the widget; see
+  // functions/_lib/form-verification.ts for why the page is checked.
   TURNSTILE_SECRET_KEY?: string;
-  PUBLIC_TURNSTILE_SITE_KEY?: string;
+  // Lets a preview deployment or a local copy of the site deliver form
+  // submissions (email only, tagged). Off by default: those hosts are not
+  // covered by the spam check, and no customer ever lands on them.
+  ALLOW_PREVIEW_SUBMISSIONS?: string;
 }
 
 interface PagesContext<E> {
@@ -32,9 +38,10 @@ const FROM_NAME = 'Top Tier Electrical Contact Form';
 const OWNER_PHONE_DISPLAY = '(616) 334-7159';
 const OWNER_BUSINESS_NAME = 'Top Tier Electrical';
 
+// Cross-origin posts are only accepted from the site's own two hosts. A
+// same-origin post (the normal case, including preview deployments posting
+// to themselves) is always accepted.
 const ALLOWED_ORIGINS = new Set(['https://toptier-electrical.com', 'https://www.toptier-electrical.com']);
-
-const PAGES_PREVIEW_RE = /^https:\/\/[a-z0-9-]+\.toptier-electrical\.pages\.dev$/i;
 
 // form_name feeds the email subject and the SMS body, so only labels the
 // site's own forms send are accepted; anything else falls back.
@@ -49,13 +56,25 @@ const KNOWN_FORM_NAMES = new Set([
 const TURNSTILE_VERIFY_URL = 'https://challenges.cloudflare.com/turnstile/v0/siteverify';
 const TURNSTILE_FIELD = 'cf-turnstile-response';
 const TURNSTILE_MAX_TOKEN_LENGTH = 2048;
-// siteverify error codes that mean OUR secret is wrong. A visitor cannot
-// cause these, so they must not cost a lead: deliver, but flag it. Every
-// other failure code (including `bad-request`, which can depend on what the
-// client sent as a token) rejects the submission.
-const TURNSTILE_CONFIG_ERRORS = new Set(['missing-input-secret', 'invalid-input-secret']);
+// siteverify codes that are a verdict on the TOKEN: the submission is
+// rejected. `bad-request` is included because it can depend on what the
+// client sent as a token.
+const TURNSTILE_TOKEN_REJECTIONS = new Set([
+  'missing-input-response',
+  'invalid-input-response',
+  'timeout-or-duplicate',
+  'bad-request',
+]);
+// Codes that mean OUR secret is wrong. These must not cost a lead, so the
+// submission is still emailed, but as "[Unverified]" and without the text
+// alert or the auto-reply: if a sender ever found a way to provoke one of
+// these, all it would buy is a flagged email.
+const TURNSTILE_SECRET_ERRORS = new Set(['missing-input-secret', 'invalid-input-secret', 'invalid-parsed-secret']);
 
+const MAX_BODY_BYTES = 100_000;
+const MAX_FIELDS = 40;
 const MAX_NAME_LENGTH = 80;
+const MAX_EMAIL_LENGTH = 254;
 const MAX_FIELD_LENGTH = 200;
 const MAX_MESSAGE_LENGTH = 5000;
 // Submissions faster than this after page load are flagged, never dropped:
@@ -64,8 +83,21 @@ const MIN_HUMAN_ELAPSED_MS = 2000;
 const QUARANTINE_SCORE = 3;
 
 const MESSAGE_FIELDS = new Set(['message', 'notes']);
+// Field names the site's forms use are short identifiers. Anything else is
+// left out of the email, so a crafted key cannot forge lines in it.
+const FIELD_NAME_RE = /^[A-Za-z][A-Za-z0-9_-]{0,39}$/;
+// Line breaks and other control characters, including the Unicode line
+// separators a mail client or phone may render as a new line.
+const CONTROL_CHAR_RE = /[\p{Cc}\u2028\u2029]/u;
 const URL_RE = /(?:https?:\/\/|www\.)[^\s<>"']+/gi;
-const MARKUP_RE = /<\s*\/?\s*[a-z][^>]*>|\[\s*(?:url|link)\s*=/i;
+// Single-line fields (name, phone, city, ...) never legitimately contain
+// anything tag-shaped. Run only after the length cap.
+const TAG_RE = /<\s*\/?\s*[a-z][^<>]*>/i;
+// The message box is different: people paste "Jim <jim@example.com>",
+// "<https://a.co/...>", a model number in brackets, or write "< 20A ... > 30A".
+// Only real link markup is refused there; the email is plain text, so
+// angle brackets on their own are harmless.
+const LINK_MARKUP_RE = /<\s*a\s[^<>]*href\s*=|<\s*\/\s*a\s*>|\[\s*(?:url|link)\s*=/i;
 
 // Hosts a homeowner asking for electrical work has no reason to send:
 // link shorteners, chat handles, and "book time with me" pages. Product
@@ -88,11 +120,16 @@ const SUSPECT_LINK_HOSTS = [
   'linktr.ee',
 ];
 
-// Multi-word pitch phrases that do not occur in a genuine request for
-// electrical work. Single ambiguous words ("website", "leads", "panel",
-// "financing", "free") are intentionally NOT here — customers use them.
-// Matching is on the message only, never the name ("Seo" is a surname).
+// Pitch wording that is rare in a genuine request for electrical work; each
+// hit scores 2, so one alone never flags. Everyday words ("website",
+// "leads", "panel", "financing", "free") are intentionally NOT here —
+// customers use them. These are matched in the message and in the short
+// text fields; only the bare word "seo" is limited to the message, because
+// "Seo" is a surname.
 const STRONG_PITCH_PHRASES = [
+  'passive income',
+  'weight loss',
+  'sports betting',
   'search engine optimization',
   'seo services',
   'seo expert',
@@ -131,6 +168,7 @@ const STRONG_PITCH_PHRASES = [
   'link building',
   'link exchange',
   'guest post',
+  'guest posting',
   'sponsored post',
   'sponsored article',
   'domain authority',
@@ -142,7 +180,6 @@ const STRONG_PITCH_PHRASES = [
   'exclusive leads',
   'qualified leads',
   'pay per lead',
-  'booked appointments',
   'appointment setting',
   'electrician leads',
   'leads for electricians',
@@ -154,9 +191,7 @@ const STRONG_PITCH_PHRASES = [
   'get more customers',
   'conversion rate',
   'businesses like yours',
-  'small businesses like',
   'contractors like you',
-  'electricians like you',
   'home service businesses',
   'website redesign',
   'redesign your website',
@@ -174,6 +209,7 @@ const STRONG_PITCH_PHRASES = [
   'website development',
   'website maintenance',
   'website audit',
+  'free audit',
   'page speed',
   'mobile friendly',
   'responsive website',
@@ -183,7 +219,6 @@ const STRONG_PITCH_PHRASES = [
   'app development',
   'full stack developer',
   'ui/ux',
-  'logo design',
   'graphic design services',
   'explainer video',
   'video editing services',
@@ -192,7 +227,6 @@ const STRONG_PITCH_PHRASES = [
   'ai receptionist',
   'virtual receptionist',
   'ai voice agent',
-  'ai automation',
   'missed call text back',
   'never miss a call',
   'never miss another call',
@@ -210,9 +244,7 @@ const STRONG_PITCH_PHRASES = [
   'business funding',
   'working capital',
   'business line of credit',
-  'business loan',
   'funding in as little as',
-  'credit card processing',
   'merchant services',
   'cash discount program',
   'employee retention credit',
@@ -227,16 +259,13 @@ const STRONG_PITCH_PHRASES = [
   'collaboration opportunity',
   'mutually beneficial',
   'book a demo',
-  'schedule a demo',
   'free demo',
   'share our portfolio',
   'view our portfolio',
   'send you our portfolio',
   'samples of our work',
-  'send you a proposal',
   'affordable packages',
   'guaranteed results',
-  'we are a team of',
   'get more reviews',
   'more 5-star reviews',
   'buy google reviews',
@@ -246,7 +275,6 @@ const STRONG_PITCH_PHRASES = [
   'talk with web visitor',
   'contact form marketing',
   'millions of contact forms',
-  'leading manufacturer',
   'professional manufacturer',
   'factory price',
   'oem/odm',
@@ -257,55 +285,67 @@ const STRONG_PITCH_PHRASES = [
   'janitorial services',
   'website accessibility',
   'wcag',
-  'not ada compliant',
-  'press release',
 ];
 
-// Each of these is something a real customer can write on its own ("I came
-// across your website and need a quote"), so one hit carries little weight.
+// Vendor-voice wording. One hit carries little weight on its own; see the
+// scoring in screenSubmission.
 const WEAK_PITCH_PHRASES = [
-  'i came across your website',
-  'i noticed your website',
-  'i visited your website',
-  'i was browsing your website',
   'your website is not',
   'your website could',
   'your website needs',
   'issues with your website',
   'errors on your website',
-  'first page of google',
-  'top of google',
-  'no obligation',
-  'schedule a call',
   '15 minute call',
   'hop on a call',
   'affordable price',
   'we specialize in',
   'team of experts',
-  'years of experience',
   'freelancer',
-  'decision maker',
-  'would you be interested',
-  'reply to this email',
   'you have been selected',
 ];
 
-const OPT_OUT_PHRASES = [
-  'unsubscribe',
+// Wording customers use as naturally as vendors do ("found you at the top
+// of Google", "if you are not interested in a job this small", "we need to
+// schedule a demo of the old panel"). Any number of these together count as
+// a single weak hit.
+const AMBIGUOUS_PHRASES = [
+  'i came across your website',
+  'i noticed your website',
+  'i visited your website',
+  'i was browsing your website',
+  'first page of google',
+  'top of google',
+  'no obligation',
+  'schedule a call',
+  'years of experience',
+  'decision maker',
+  'would you be interested',
+  'reply to this email',
   'opt out',
   'opt-out',
-  'reply stop',
   'to stop receiving',
-  'remove you from our list',
   'if you are not interested',
   'this is not spam',
+  'schedule a demo',
+  'booked appointments',
+  'business loan',
+  'credit card processing',
+  'not ada compliant',
+  'leading manufacturer',
+  'we are a team of',
+  'send you a proposal',
+  'press release',
+  'logo design',
+  'electricians like you',
+  'ai automation',
 ];
+
+const OPT_OUT_PHRASES = ['unsubscribe', 'reply stop', 'remove you from our list'];
 
 const BOT_TOPIC_PHRASES = [
   'online casino',
   'casino bonus',
   'free spins',
-  'sports betting',
   'viagra',
   'cialis',
   'forex trading',
@@ -313,9 +353,7 @@ const BOT_TOPIC_PHRASES = [
   'crypto investment',
   'bitcoin investment',
   'earn money online',
-  'passive income',
   'adult dating',
-  'weight loss',
   'replica watches',
   'essay writing',
 ];
@@ -324,13 +362,19 @@ const PHISHING_PHRASES = [
   'copyright infringement',
   'dmca',
   'copyrighted images',
-  'domain name',
+  'your domain name',
+  'domain expiration',
+  'domain renewal',
   'your website has been hacked',
   'i have hacked',
 ];
 
 const VENDOR_SELF_ID_RE =
   /\b(?:i am|i'm|we are|we're)\s+an?\s+(?:[\w-]+\s+){0,3}(?:seo|web designer|web developer|digital marketer|app developer|virtual assistant|marketing agency|software company)\b/;
+
+// Selling language aimed at the reader. See VENDOR_SELF_ID_RE's use.
+const VENDOR_OFFER_RE =
+  /\byour (?:website|web site|site|business|brand|online|google|search|rankings?|customers|clients|leads|sales|revenue)\b|\b(?:help|helping|offer|offering|assist) you\b|\b(?:i|we) can (?:handle|manage|redesign|design|build|optimi[sz]e|improve|increase|boost|get you)\b|\bour services\b/;
 
 export interface Screening {
   score: number;
@@ -339,13 +383,49 @@ export interface Screening {
   phishing: boolean;
 }
 
+export interface Field {
+  key: string;
+  value: string;
+  multiline: boolean;
+}
+
+type Verification =
+  | { status: 'pass' }
+  | { status: 'not-enforced'; state: FormVerificationState }
+  | { status: 'fail'; codes: string[] }
+  // 'unreachable' = Cloudflare did not answer (outage, timeout, 5xx).
+  // 'keys' = Cloudflare rejected our secret. 'unrecognized' = an answer
+  // that is neither a pass nor a known verdict on the token.
+  | { status: 'unavailable'; cause: 'unreachable' | 'keys' | 'unrecognized'; codes: string[] };
+
 export const onRequestPost = async (context: PagesContext<Env>): Promise<Response> => {
   const { request, env, waitUntil } = context;
+  const url = new URL(request.url);
 
   const origin = request.headers.get('Origin') || '';
-  const isAllowedOrigin = !origin || ALLOWED_ORIGINS.has(origin) || PAGES_PREVIEW_RE.test(origin);
-  if (origin && !isAllowedOrigin) {
+  if (origin && origin !== url.origin && !ALLOWED_ORIGINS.has(origin)) {
     return errorResponse(request, 'Submission origin not allowed', 403);
+  }
+
+  // Preview deployments (*.pages.dev) and local copies run outside the
+  // production spam check, with whatever keys that environment happens to
+  // hold. No customer is ever sent to one, so they do not deliver leads
+  // unless that is switched on deliberately.
+  const previewHost = isPreviewHost(url.hostname);
+  if (previewHost && !env.ALLOW_PREVIEW_SUBMISSIONS) {
+    return errorResponse(
+      request,
+      `This is a preview copy of our website, so this form can't send your request. Please use www.toptier-electrical.com/contact, or call or text ${OWNER_PHONE_DISPLAY}.`,
+      403
+    );
+  }
+
+  if (Number(request.headers.get('content-length') || 0) > MAX_BODY_BYTES) {
+    return errorResponse(
+      request,
+      `That is too much to send through this form. Please shorten it, or call or text ${OWNER_PHONE_DISPLAY}.`,
+      413
+    );
   }
 
   let data: FormData;
@@ -355,17 +435,45 @@ export const onRequestPost = async (context: PagesContext<Env>): Promise<Respons
     return errorResponse(request, 'Could not parse form data', 400);
   }
 
-  if (str(data.get('_gotcha'))) {
-    // Answer like a success so the bot does not adapt; log so a false
-    // positive (an autofill tool filling the hidden field) is traceable.
+  const verificationState = await formVerificationState(env, request.url);
+  const enforced = verificationState === 'enforcing';
+  if (verificationState === 'widget-not-built' || verificationState === 'unknown') {
+    console.error(
+      `contact: TURNSTILE_SECRET_KEY is set but verification is OFF (${verificationState}): ` +
+        (verificationState === 'unknown'
+          ? 'the deployed form page could not be read.'
+          : 'the deployed form pages were built without the widget, so no visitor could obtain a token.') +
+        ' See docs/contact-form-setup.md.'
+    );
+  }
+
+  const honeypotFilled = Boolean(str(data.get('_gotcha')));
+  if (honeypotFilled && !enforced) {
+    // Nothing can vouch for this sender, so it is treated as the bot it
+    // almost certainly is. Answer like a success so the bot does not adapt.
+    // The submission is not kept anywhere. (With Turnstile enforcing, a
+    // filled honeypot from a verified browser is delivered flagged instead:
+    // see below.)
     console.log('contact: dropped submission with honeypot filled');
     return successResponse(request, 'Thanks.');
   }
 
+  const collected = collectFields(data);
+  if (collected === null) {
+    return errorResponse(
+      request,
+      'One of the form fields is not in the expected format. Please check it and try again.',
+      422
+    );
+  }
+  const { fields, omitted } = collected;
   const name = str(data.get('name'));
   const email = str(data.get('email'));
   const phone = str(data.get('phone'));
-  const message = str(data.get('message') || data.get('notes'));
+  const message = fields
+    .filter((field) => field.multiline)
+    .map((field) => field.value)
+    .join('\n\n');
   const service = str(data.get('service') || data.get('service_type'));
   const submittedFormName = str(data.get('form_name'));
   const formName = KNOWN_FORM_NAMES.has(submittedFormName) ? submittedFormName : DEFAULT_FORM_NAME;
@@ -375,7 +483,7 @@ export const onRequestPost = async (context: PagesContext<Env>): Promise<Respons
   if (!name || (!email && !phone)) {
     return errorResponse(request, 'Please fill in your name and a phone number or email.', 422);
   }
-  if (email && !isValidEmail(email)) {
+  if (email && (email.length > MAX_EMAIL_LENGTH || !isValidEmail(email))) {
     return errorResponse(request, 'Please enter a valid email address.', 422);
   }
   if (!message && !service) {
@@ -384,56 +492,75 @@ export const onRequestPost = async (context: PagesContext<Env>): Promise<Respons
 
   // Shape checks a person can read and fix. These run before the token is
   // spent so a correctable mistake does not also cost a verification.
-  const shapeError = validateShape(data, name, message);
+  const shapeError = validateShape(fields, name, message);
   if (shapeError) {
     return errorResponse(request, shapeError, 422);
   }
 
-  const turnstileEnforced = Boolean(env.TURNSTILE_SECRET_KEY && env.PUBLIC_TURNSTILE_SITE_KEY);
-  if (env.TURNSTILE_SECRET_KEY && !env.PUBLIC_TURNSTILE_SITE_KEY) {
-    console.error(
-      'contact: TURNSTILE_SECRET_KEY is set but PUBLIC_TURNSTILE_SITE_KEY is not; verification is OFF until both are set'
-    );
-  }
-
-  let verification: 'passed' | 'not-configured' | 'unavailable' = 'not-configured';
-  if (turnstileEnforced) {
+  let verification: Verification = { status: 'not-enforced', state: verificationState };
+  if (enforced) {
     const token = str(data.get(TURNSTILE_FIELD));
     if (!token || token.length > TURNSTILE_MAX_TOKEN_LENGTH) {
       return errorResponse(
         request,
         `We couldn't verify your submission. Please refresh the page and try again, or call or text ${OWNER_PHONE_DISPLAY}.`,
-        403
+        403,
+        'verification-missing'
       );
     }
-    const outcome = await verifyTurnstile(
-      env.TURNSTILE_SECRET_KEY as string,
+    verification = await verifyTurnstile(
+      (env.TURNSTILE_SECRET_KEY || '').trim(),
       token,
       request.headers.get('CF-Connecting-IP') || ''
     );
-    if (outcome === 'fail') {
+    if (verification.status === 'fail') {
       return errorResponse(
         request,
         `The spam check expired or didn't complete. Please try again, or call or text ${OWNER_PHONE_DISPLAY}.`,
-        403
+        403,
+        'verification-rejected'
       );
     }
-    verification = outcome === 'pass' ? 'passed' : 'unavailable';
+    if (honeypotFilled && verification.status !== 'pass') {
+      console.log('contact: dropped submission with honeypot filled (verification unavailable)');
+      return successResponse(request, 'Thanks.');
+    }
   }
 
   const screening = screenSubmission({
     name,
     message,
     // The landing-page forms have no message box, so a pitch sent through
-    // them lands in whatever short text fields exist.
-    otherText: [name, str(data.get('city')), str(data.get('zip'))].join(' '),
+    // them lands in whatever short text fields exist. Every short field is
+    // read except the contact details themselves.
+    otherText: fields
+      .filter((field) => !field.multiline && field.key !== 'email' && field.key !== 'phone')
+      .map((field) => field.value)
+      .join(' '),
     elapsedMs: parseElapsed(data.get('_elapsed')),
-    // A token proves a real browser ran the page script, so a missing
-    // timing field only means something when there is no token.
-    expectTimingSignal: verification !== 'passed',
+    // A token proves a real browser ran the page script, so the timing
+    // signals only carry full weight when there is no token.
+    expectTimingSignal: verification.status !== 'pass',
+    // Only reachable with a verified token: a real browser filled the
+    // hidden field (an autofill tool, most likely). Delivered, flagged.
+    honeypotFilled,
   });
 
-  const bodyLines: string[] = [`Submission: ${formName}`, ''];
+  // Who gets told, beyond the inbox. A flagged or unvouched submission still
+  // reaches the inbox, but it must not buzz the owner's phone or make this
+  // domain email a submitter-supplied address.
+  const vouched = verification.status === 'pass' || verification.status === 'not-enforced';
+  const cloudflareDown = verification.status === 'unavailable' && verification.cause === 'unreachable';
+  const alertOwner = !screening.quarantined && !previewHost && (vouched || cloudflareDown);
+  const replyToCustomer = !screening.quarantined && !previewHost && vouched;
+
+  // System lines go ABOVE the submitted fields, so nothing typed into the
+  // form can pass itself off as one of them.
+  const bodyLines: string[] = [`Submission: ${formName}`, `Human verification: ${describeVerification(verification)}`];
+  if (previewHost) {
+    bodyLines.push(`Sent from a preview or local copy of the site (${url.host}), not the live site.`);
+  }
+  bodyLines.push('');
   if (screening.quarantined) {
     bodyLines.push(
       'FLAGGED AS POSSIBLE SPAM — delivered to this inbox only (no text alert was sent).',
@@ -443,21 +570,30 @@ export const onRequestPost = async (context: PagesContext<Env>): Promise<Respons
       bodyLines.push('  Caution: do not open links or attachments from this message.');
     }
     bodyLines.push('');
+  } else if (!alertOwner) {
+    bodyLines.push('No text alert was sent for this submission.', '');
   }
-  for (const [key, value] of data.entries()) {
-    if (key.startsWith('_') || key === 'form_name' || key === TURNSTILE_FIELD) continue;
-    bodyLines.push(`${labelize(key)}: ${String(value)}`);
+  bodyLines.push('--- Submitted fields ---');
+  for (const field of fields) {
+    bodyLines.push(`${labelize(field.key)}: ${field.value}`);
+  }
+  if (omitted > 0) {
+    bodyLines.push(`(${omitted} unexpected field${omitted === 1 ? '' : 's'} left out)`);
   }
   bodyLines.push(
+    '--- End of submitted fields ---',
     '',
-    `Human verification: ${describeVerification(verification)}`,
-    `User-Agent: ${request.headers.get('User-Agent') || 'unknown'}`,
+    `User-Agent: ${truncate(request.headers.get('User-Agent') || 'unknown', 300)}`,
     `Origin: ${origin || 'unknown'}`
   );
 
   const recipient = env.CONTACT_RECIPIENT || RECIPIENT_FALLBACK;
-  const subjectTag = screening.quarantined ? '[Possible spam] ' : verification === 'unavailable' ? '[Unverified] ' : '';
-  const subject = `${subjectTag}${formName} from ${name}`;
+  const subjectTags = [
+    screening.quarantined ? '[Possible spam] ' : '',
+    verification.status === 'unavailable' ? '[Unverified] ' : '',
+    previewHost ? '[Preview site] ' : '',
+  ].join('');
+  const subject = `${subjectTags}${formName} from ${name}`;
 
   if (!env.RESEND_API_KEY) {
     console.error('RESEND_API_KEY env var is not set on this Pages environment');
@@ -465,7 +601,7 @@ export const onRequestPost = async (context: PagesContext<Env>): Promise<Respons
   }
 
   try {
-    const resp = await fetchWithTimeout(
+    const sent = await fetchWithTimeout(
       'https://api.resend.com/emails',
       {
         method: 'POST',
@@ -481,10 +617,11 @@ export const onRequestPost = async (context: PagesContext<Env>): Promise<Respons
           text: bodyLines.join('\n'),
         }),
       },
-      12_000
+      12_000,
+      async (resp) => ({ ok: resp.ok, status: resp.status, detail: resp.ok ? '' : await resp.text().catch(() => '') })
     );
-    if (!resp.ok) {
-      console.error('Resend send rejected', resp.status, await resp.text().catch(() => ''));
+    if (!sent.ok) {
+      console.error('Resend send rejected', sent.status, sent.detail);
       return errorResponse(request, 'Email delivery failed. Please call (616) 334-7159.', 502);
     }
   } catch (err) {
@@ -496,45 +633,77 @@ export const onRequestPost = async (context: PagesContext<Env>): Promise<Respons
   // wrapped in waitUntil so the user gets the success response immediately
   // and these run in the background. Either failing only logs — it must not
   // turn a successful lead capture into a user-facing error.
-  //
-  // A flagged submission still reaches the inbox, but it must not buzz the
-  // owner's phone or make this domain email a submitter-supplied address.
   if (screening.quarantined) {
     console.log(`contact: quarantined (score ${screening.score}): ${screening.reasons.join('; ')}`);
-  } else {
+  }
+  if (alertOwner) {
     waitUntil(sendOwnerSms(env, formName, name, email, phone, service, message));
-    waitUntil(sendCustomerConfirmation(env, name, email, formName, service));
+  }
+  if (replyToCustomer) {
+    waitUntil(sendCustomerConfirmation(env, name, email, formName));
   }
 
   return successResponse(request, "Thanks — we'll respond within one business day.");
 };
 
+// The string fields that will be emailed, in submission order. Returns null
+// when there are implausibly many. Files and fields with unexpected names
+// are counted and left out.
+function collectFields(data: FormData): { fields: Field[]; omitted: number } | null {
+  const fields: Field[] = [];
+  let omitted = 0;
+  for (const [key, raw] of data.entries()) {
+    if (key.startsWith('_') || key === 'form_name' || key === TURNSTILE_FIELD) continue;
+    if (typeof raw !== 'string' || !FIELD_NAME_RE.test(key)) {
+      omitted++;
+      continue;
+    }
+    const multiline = MESSAGE_FIELDS.has(key);
+    // A pasted tab is harmless; treat it as the space it looks like.
+    const value = multiline ? tidyMessage(raw) : raw.replace(/\t/g, ' ').trim();
+    if (!value) continue;
+    if (fields.length >= MAX_FIELDS) return null;
+    fields.push({ key, value, multiline });
+  }
+  return { fields, omitted };
+}
+
+// Browsers send line breaks as \r\n; count and store them as one character.
+// Runs of blank lines are collapsed so a message cannot push the rest of
+// the email off screen.
+function tidyMessage(value: string): string {
+  return value
+    .replace(/\r\n?/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
 // Returns a visitor-facing message when the submission is malformed in a
-// way a real person can correct, or '' when it is fine.
-export function validateShape(data: FormData, name: string, message: string): string {
+// way a real person can correct, or '' when it is fine. Lengths are checked
+// before any pattern runs.
+export function validateShape(fields: Field[], name: string, message: string): string {
   if (name.length > MAX_NAME_LENGTH) {
     return 'Please shorten the name field and try again.';
   }
   if (message.length > MAX_MESSAGE_LENGTH) {
     return `Please shorten your message to ${MAX_MESSAGE_LENGTH.toLocaleString('en-US')} characters or fewer, or call ${OWNER_PHONE_DISPLAY}.`;
   }
-  for (const [key, value] of data.entries()) {
-    if (typeof value !== 'string' || key.startsWith('_') || key === TURNSTILE_FIELD) continue;
-    if (MARKUP_RE.test(value)) {
-      return 'Please remove HTML or link formatting from the form and try again.';
-    }
-    if (MESSAGE_FIELDS.has(key)) continue;
+  for (const { key, value, multiline } of fields) {
+    if (multiline) continue;
     // Everything else is a single-line field. A browser cannot put a line
     // break in one, and these values feed the email subject and SMS body.
-    if (/[\r\n]/.test(value) || value.length > MAX_FIELD_LENGTH) {
+    if (value.length > MAX_FIELD_LENGTH || CONTROL_CHAR_RE.test(value)) {
       return 'One of the form fields is not in the expected format. Please check it and try again.';
     }
-  }
-  for (const key of ['name', 'phone', 'zip', 'city']) {
-    const value = data.get(key);
-    if (typeof value === 'string' && hasUrl(value)) {
+    if (TAG_RE.test(value)) {
+      return 'Please remove the < and > characters from the name, email, phone, and city fields and try again.';
+    }
+    if (key !== 'email' && hasUrl(value)) {
       return 'Please remove web links from the name, phone, city, and ZIP fields and try again.';
     }
+  }
+  if (LINK_MARKUP_RE.test(message)) {
+    return 'Please remove the link code (<a href=...> or [url=...]) from your message and try again. A plain web address is fine.';
   }
   return '';
 }
@@ -548,6 +717,7 @@ export function screenSubmission(input: {
   otherText?: string;
   elapsedMs: number | null;
   expectTimingSignal: boolean;
+  honeypotFilled?: boolean;
 }): Screening {
   const reasons: string[] = [];
   let score = 0;
@@ -559,31 +729,50 @@ export function screenSubmission(input: {
 
   const text = normalizeText(input.message);
 
+  // One or two links are normal (a charger, a fixture). Three or four are
+  // common for a lighting job. A longer list is a link dump.
   const links = input.message.match(URL_RE) || [];
-  if (links.length >= 3) add(3, `${links.length} links in the message`);
+  if (links.length >= 5) add(3, `${links.length} links in the message`);
+  else if (links.length >= 3) add(2, `${links.length} links in the message`);
   else if (links.length > 0) add(1, links.length === 1 ? 'a link in the message' : '2 links in the message');
 
-  const suspectHost = links.map(linkHost).find((host) => SUSPECT_LINK_HOSTS.some((bad) => hostMatches(host, bad)));
+  const suspectHost =
+    links.map(linkHost).find((host) => SUSPECT_LINK_HOSTS.some((bad) => hostMatches(host, bad))) ||
+    findSuspectHost(text);
   if (suspectHost) add(3, `link to ${suspectHost} (shortener, chat, or scheduling page)`);
 
   const strong = findPhrases(text, STRONG_PITCH_PHRASES);
-  // The bare word is checked in the message only: "Seo" is a surname.
-  if (/\bseo\b/.test(text) && !strong.some((phrase) => phrase.includes('seo'))) strong.push('seo');
+  // The bare word "seo" is checked in the message only, and not at all when
+  // it is the sender's own name: "Seo" is a surname.
+  if (
+    /\bseo\b/.test(text) &&
+    !/\bseo\b/.test(normalizeText(input.name)) &&
+    !strong.some((phrase) => phrase.includes('seo'))
+  ) {
+    strong.push('seo');
+  }
   for (const phrase of findPhrases(normalizeText(input.otherText || ''), STRONG_PITCH_PHRASES)) {
     if (!strong.includes(phrase)) strong.push(phrase);
   }
   if (strong.length) add(Math.min(strong.length * 2, 6), `sales-pitch wording: ${quoteList(strong)}`);
 
-  // Two of these together still read like a real commercial inquiry ("I came
-  // across your website and would you be interested in quoting..."), so two
-  // alone stay under the threshold; three, or two plus a link, cross it.
+  // Vendor-voice phrases count one each. Phrases a customer uses just as
+  // naturally ("found you at the top of Google", "would you be interested
+  // in quoting...") count as ONE hit however many appear. Two hits alone
+  // stay under the threshold; three, or two plus a link, cross it.
   const weak = findPhrases(text, WEAK_PITCH_PHRASES);
-  if (weak.length >= 2) add(Math.min(weak.length, 3), `generic outreach wording: ${quoteList(weak)}`);
+  const ambiguous = findPhrases(text, AMBIGUOUS_PHRASES);
+  const weakHits = weak.length + (ambiguous.length ? 1 : 0);
+  if (weakHits >= 2) add(Math.min(weakHits, 3), `generic outreach wording: ${quoteList([...weak, ...ambiguous])}`);
 
   const optOut = findPhrases(text, OPT_OUT_PHRASES);
   if (optOut.length) add(3, `bulk-mail opt-out wording: ${quoteList(optOut)}`);
 
-  if (VENDOR_SELF_ID_RE.test(text)) add(3, 'sender describes themselves as a marketing or web vendor');
+  // Saying what you do for a living is not a pitch ("I'm a web developer
+  // and my office breaker trips"); it only counts next to an offer.
+  if (VENDOR_SELF_ID_RE.test(text) && VENDOR_OFFER_RE.test(text)) {
+    add(3, 'sender describes themselves as a marketing or web vendor');
+  }
 
   const botTopics = findPhrases(text, BOT_TOPIC_PHRASES);
   if (botTopics.length) add(3, `off-topic spam wording: ${quoteList(botTopics)}`);
@@ -595,8 +784,13 @@ export function screenSubmission(input: {
   }
 
   if (text && text === normalizeText(input.name)) add(3, 'message is identical to the name');
-  if (input.message.length >= 20 && !/\s/.test(input.message) && links.length === 0) {
+  if (input.message.length >= 20 && !/\s/.test(input.message) && links.length === 0 && !isValidEmail(input.message)) {
     add(3, 'message is one unbroken string of characters');
+  }
+  // A name is the first line of the text alert, so one carrying a phone
+  // number or a "Label:" is treated as an attempt to dress that line up.
+  if ((input.name.match(/\d/g) || []).length >= 7 || input.name.includes(':')) {
+    add(3, 'name field contains a phone number or label text');
   }
 
   const script = scriptProfile(input.message.replace(URL_RE, ' '));
@@ -607,63 +801,132 @@ export function screenSubmission(input: {
   }
 
   if (input.elapsedMs !== null && input.elapsedMs < MIN_HUMAN_ELAPSED_MS) {
-    add(3, `submitted ${Math.max(0, Math.round(input.elapsedMs))} ms after the page loaded`);
+    // With a verified token this is a fast human (autofill, or a form the
+    // browser restored), so it needs a second signal before it flags.
+    add(
+      input.expectTimingSignal ? 3 : 1,
+      `submitted ${Math.max(0, Math.round(input.elapsedMs))} ms after the page loaded`
+    );
   } else if (input.elapsedMs === null && input.expectTimingSignal) {
     add(1, 'sent without the page script running');
   }
 
+  if (input.honeypotFilled) add(3, 'the hidden anti-spam field was filled in');
+
   return { score, reasons, quarantined: score >= QUARANTINE_SCORE, phishing };
 }
 
-// 'pass' = token is valid. 'fail' = Cloudflare says the token is bad,
-// expired, or already used. 'unavailable' = we could not get an answer
-// (network, Cloudflare error, or our own keys are wrong); the caller
-// delivers the lead flagged as unverified instead of losing it.
-async function verifyTurnstile(secret: string, token: string, ip: string): Promise<'pass' | 'fail' | 'unavailable'> {
+// Asks Cloudflare whether the token is good. One retry, with the same
+// idempotency key so Cloudflare answers it as a repeat of the first request
+// instead of reporting the token as already spent.
+async function verifyTurnstile(secret: string, token: string, ip: string): Promise<Verification> {
   const body = new URLSearchParams();
   body.set('secret', secret);
   body.set('response', token);
   if (ip) body.set('remoteip', ip);
-  // The same key on the retry lets Cloudflare answer it as a repeat of the
-  // first request instead of reporting the token as already spent.
   body.set('idempotency_key', crypto.randomUUID());
 
+  let lastCodes: string[] = [];
   for (let attempt = 0; attempt < 2; attempt++) {
+    const retryNote = attempt === 0 ? '(retrying)' : '(giving up)';
     try {
-      const resp = await fetchWithTimeout(
+      const { status, result } = await fetchWithTimeout(
         TURNSTILE_VERIFY_URL,
         {
           method: 'POST',
           headers: { 'content-type': 'application/x-www-form-urlencoded' },
           body: body.toString(),
         },
-        5_000
+        5_000,
+        // The body is read inside the timeout: an answer that stalls after
+        // its headers must not hang the submission.
+        async (resp) => {
+          let parsed: { success?: unknown; 'error-codes'?: unknown } | null = null;
+          try {
+            const json: unknown = JSON.parse(await resp.text());
+            if (json && typeof json === 'object') parsed = json;
+          } catch {
+            // Not JSON: an error page, or the body was cut off.
+          }
+          return { status: resp.status, result: parsed };
+        }
       );
-      const result = (await resp.json()) as { success?: boolean; 'error-codes'?: string[] };
-      if (result.success === true) return 'pass';
-      const codes = Array.isArray(result['error-codes']) ? result['error-codes'] : [];
-      if (codes.some((code) => TURNSTILE_CONFIG_ERRORS.has(code))) {
-        console.error('Turnstile rejected our request; check TURNSTILE_SECRET_KEY', codes.join(','));
-        return 'unavailable';
-      }
-      if (codes.includes('internal-error')) {
-        console.error('Turnstile internal-error', attempt === 0 ? '(retrying)' : '(giving up)');
+      // Not a verdict on the token: Cloudflare is failing or throttling.
+      if (status >= 500 || status === 429) {
+        console.error('Turnstile siteverify answered HTTP', status, retryNote);
         continue;
       }
-      return 'fail';
+      const ok = status >= 200 && status < 300;
+      if (!result) {
+        if (ok) {
+          console.error('Turnstile siteverify answer was unreadable', retryNote);
+          continue;
+        }
+        console.error('Turnstile siteverify answered HTTP', status, 'with an unreadable body');
+        return { status: 'unavailable', cause: 'unrecognized', codes: [`http-${status}`] };
+      }
+      if (ok && result.success === true) return { status: 'pass' };
+
+      const rawCodes = Array.isArray(result['error-codes']) ? result['error-codes'] : [];
+      const codes: string[] = rawCodes.filter((code: unknown): code is string => typeof code === 'string');
+      lastCodes = codes;
+      if (codes.some((code) => code !== 'bad-request' && TURNSTILE_TOKEN_REJECTIONS.has(code))) {
+        console.log('contact: Turnstile rejected the token:', codes.join(','));
+        return { status: 'fail', codes };
+      }
+      if (codes.some((code) => TURNSTILE_SECRET_ERRORS.has(code))) {
+        console.error('Turnstile rejected our secret; check TURNSTILE_SECRET_KEY:', codes.join(','));
+        return { status: 'unavailable', cause: 'keys', codes };
+      }
+      if (codes.includes('internal-error')) {
+        console.error('Turnstile internal-error', retryNote);
+        continue;
+      }
+      if (codes.includes('bad-request')) {
+        console.log('contact: Turnstile rejected the request as malformed:', codes.join(','));
+        return { status: 'fail', codes };
+      }
+      console.error('Turnstile siteverify gave an unrecognized answer: HTTP', status, codes.join(',') || '(no codes)');
+      return { status: 'unavailable', cause: 'unrecognized', codes };
     } catch (err) {
-      console.error('Turnstile siteverify failed', attempt === 0 ? '(retrying)' : '(giving up)', err);
+      // Network failure or timeout (including a body that stalls).
+      console.error('Turnstile siteverify failed', retryNote, err);
     }
   }
-  return 'unavailable';
+  return { status: 'unavailable', cause: 'unreachable', codes: lastCodes };
 }
 
-function describeVerification(verification: 'passed' | 'not-configured' | 'unavailable'): string {
-  if (verification === 'passed') return 'passed (Cloudflare Turnstile)';
-  if (verification === 'unavailable') {
-    return 'could not be checked — Turnstile did not answer or its keys are wrong; delivered anyway';
+function describeVerification(verification: Verification): string {
+  switch (verification.status) {
+    case 'pass':
+      return 'passed (Cloudflare Turnstile)';
+    case 'unavailable':
+      if (verification.cause === 'keys') {
+        return 'could not be checked — Cloudflare rejected TURNSTILE_SECRET_KEY (re-copy the secret key). Delivered by email only.';
+      }
+      if (verification.cause === 'unrecognized') {
+        return `could not be checked — unexpected answer from Cloudflare Turnstile (${verification.codes.join(', ') || 'no error code'}). Delivered by email only.`;
+      }
+      return 'could not be checked — Cloudflare Turnstile did not answer; delivered anyway';
+    case 'not-enforced':
+      if (verification.state === 'widget-not-built') {
+        return 'NOT RUNNING — a Turnstile secret is set, but the site was built without the widget (see docs/contact-form-setup.md)';
+      }
+      if (verification.state === 'secret-key-missing') {
+        return 'NOT RUNNING — the widget is on the form, but TURNSTILE_SECRET_KEY is not set';
+      }
+      if (verification.state === 'unknown') {
+        return 'NOT RUNNING — could not confirm the widget is on the form';
+      }
+      return 'not configured';
+    default:
+      return 'rejected';
   }
-  return 'not configured';
+}
+
+function isPreviewHost(hostname: string): boolean {
+  const host = hostname.toLowerCase();
+  return host.endsWith('.pages.dev') || host === 'localhost' || host === '127.0.0.1' || host === '[::1]';
 }
 
 function parseElapsed(value: FormDataEntryValue | null): number | null {
@@ -689,11 +952,16 @@ function findPhrases(text: string, phrases: string[]): string[] {
   return phrases.filter((phrase) => {
     // Require word boundaries so "wcag" does not match inside another word
     // and "page speed" does not match "homepage speed". Every occurrence is
-    // checked, not only the first.
+    // checked, not only the first. A plain plural is the same phrase
+    // ("guest posts", "business loans").
     for (let index = text.indexOf(phrase); index !== -1; index = text.indexOf(phrase, index + 1)) {
       const before = index === 0 ? ' ' : text[index - 1];
-      const after = index + phrase.length >= text.length ? ' ' : text[index + phrase.length];
-      if (!/[a-z0-9]/.test(before) && !/[a-z0-9]/.test(after)) return true;
+      if (/[a-z0-9]/.test(before)) continue;
+      let end = index + phrase.length;
+      if (text[end] === 's') end += 1;
+      else if (text.startsWith('es', end)) end += 2;
+      const after = end >= text.length ? ' ' : text[end];
+      if (!/[a-z0-9]/.test(after)) return true;
     }
     return false;
   });
@@ -714,12 +982,29 @@ function linkHost(link: string): string {
   return link
     .toLowerCase()
     .replace(/^https?:\/\//, '')
+    .replace(/^[^/?#]*@/, '')
     .replace(/^www\./, '')
-    .split(/[/?#:]/)[0];
+    .split(/[/?#:]/)[0]
+    .replace(/\.$/, '');
 }
 
 function hostMatches(host: string, target: string): boolean {
   return host === target || host.endsWith(`.${target}`);
+}
+
+// Finds a suspect host written without "https://" ("bit.ly/3xYz",
+// "t.me/someone"). `text` is already lower-cased.
+function findSuspectHost(text: string): string {
+  for (const host of SUSPECT_LINK_HOSTS) {
+    const needle = `${host}/`;
+    for (let index = text.indexOf(needle); index !== -1; index = text.indexOf(needle, index + 1)) {
+      const before = index === 0 ? ' ' : text[index - 1];
+      // A letter, digit or hyphen before it means a different, longer
+      // hostname ("medical.com/" is not "cal.com/").
+      if (!/[a-z0-9-]/.test(before)) return host;
+    }
+  }
+  return '';
 }
 
 function scriptProfile(value: string): { letters: number; nonLatin: number; mixedWord: boolean } {
@@ -777,7 +1062,7 @@ async function sendOwnerSms(
   params.set('Body', body);
 
   try {
-    const resp = await fetchWithTimeout(
+    const sent = await fetchWithTimeout(
       url,
       {
         method: 'POST',
@@ -787,31 +1072,29 @@ async function sendOwnerSms(
         },
         body: params.toString(),
       },
-      8_000
+      8_000,
+      async (resp) => ({ ok: resp.ok, status: resp.status, detail: resp.ok ? '' : await resp.text().catch(() => '') })
     );
-    if (!resp.ok) {
-      console.error('Twilio SMS rejected', resp.status, await resp.text().catch(() => ''));
+    if (!sent.ok) {
+      console.error('Twilio SMS rejected', sent.status, sent.detail);
     }
   } catch (err) {
     console.error('Twilio SMS fetch failed', err);
   }
 }
 
-async function sendCustomerConfirmation(
-  env: Env,
-  name: string,
-  email: string,
-  formName: string,
-  service: string
-): Promise<void> {
+// The auto-reply goes to an address the submitter typed, from this domain,
+// so it carries nothing else they typed: no service text, and a greeting
+// name only when it looks like a name.
+async function sendCustomerConfirmation(env: Env, name: string, email: string, formName: string): Promise<void> {
   if (!email || !env.RESEND_API_KEY || !env.SEND_CUSTOMER_CONFIRMATION) {
     return;
   }
   const heading = formName.toLowerCase().includes('booking') ? 'booking request' : 'message';
   const text = [
-    `Hi ${name.split(/\s+/)[0] || 'there'},`,
+    `Hi ${greetingName(name)},`,
     '',
-    `Thanks for sending us your ${heading}${service ? ` about ${service}` : ''}. We typically reply within one business day with next steps.`,
+    `Thanks for sending us your ${heading}. We typically reply within one business day with next steps.`,
     '',
     `If your situation is urgent, please call ${OWNER_PHONE_DISPLAY} — we keep the line open Monday through Friday 8 am to 6 pm and Saturday 9 am to 1 pm.`,
     '',
@@ -823,7 +1106,7 @@ async function sendCustomerConfirmation(
   ].join('\n');
 
   try {
-    const resp = await fetchWithTimeout(
+    const sent = await fetchWithTimeout(
       'https://api.resend.com/emails',
       {
         method: 'POST',
@@ -839,35 +1122,50 @@ async function sendCustomerConfirmation(
           text,
         }),
       },
-      8_000
+      8_000,
+      async (resp) => ({ ok: resp.ok, status: resp.status, detail: resp.ok ? '' : await resp.text().catch(() => '') })
     );
-    if (!resp.ok) {
-      console.error('Customer confirmation rejected', resp.status, await resp.text().catch(() => ''));
+    if (!sent.ok) {
+      console.error('Customer confirmation rejected', sent.status, sent.detail);
     }
   } catch (err) {
     console.error('Customer confirmation fetch failed', err);
   }
 }
 
+function greetingName(name: string): string {
+  const first = name.split(/\s+/)[0] || '';
+  return /^\p{L}[\p{L}'\u2019-]{0,29}$/u.test(first) ? first : 'there';
+}
+
 // Wraps fetch with an AbortController-based timeout so a slow upstream
 // (Resend, Twilio, Turnstile) can't hang the Pages Function past
-// Cloudflare's edge timeout and surface as a 504 to the user.
-async function fetchWithTimeout(input: string, init: RequestInit, timeoutMs: number): Promise<Response> {
+// Cloudflare's edge timeout and surface as a 504 to the user. `read` runs
+// inside the same timeout, so a response that sends its headers and then
+// stalls is aborted too.
+async function fetchWithTimeout<T>(
+  input: string,
+  init: RequestInit,
+  timeoutMs: number,
+  read: (response: Response) => Promise<T>
+): Promise<T> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    return await fetch(input, { ...init, signal: controller.signal });
+    return await read(await fetch(input, { ...init, signal: controller.signal }));
   } finally {
     clearTimeout(timer);
   }
 }
 
 function str(v: FormDataEntryValue | null): string {
-  return typeof v === 'string' ? v.trim() : '';
+  return typeof v === 'string' ? v.replace(/\t/g, ' ').trim() : '';
 }
 
+// Linear-time on any input: each part excludes the characters that end it.
+// Callers cap the length first.
 function isValidEmail(value: string): boolean {
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
+  return /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/.test(value);
 }
 
 function labelize(key: string): string {
@@ -902,9 +1200,11 @@ function successResponse(request: Request, message: string): Response {
   return Response.redirect(`${url.origin}/thank-you`, 303);
 }
 
-function errorResponse(request: Request, message: string, status: number): Response {
+// `code` is a stable label for the page script (public/script.js), which
+// can give better advice than the server when it knows the widget's state.
+function errorResponse(request: Request, message: string, status: number, code?: string): Response {
   if (wantsJson(request)) {
-    return new Response(JSON.stringify({ ok: false, error: message }), {
+    return new Response(JSON.stringify({ ok: false, error: message, ...(code ? { code } : {}) }), {
       status,
       headers: { 'content-type': 'application/json' },
     });

@@ -119,10 +119,22 @@ document.addEventListener('DOMContentLoaded', function () {
   // The server decides whether a token is required, so this code never
   // blocks a submission itself: it attaches a token when it has one.
   const TURNSTILE_SRC = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+  // How long a submit waits for an automatic check, and for one where
+  // Cloudflare is showing the visitor a box to tick.
   const TURNSTILE_WAIT_MS = 10000;
+  const TURNSTILE_INTERACTIVE_WAIT_MS = 120000;
+  const CALL_OR_TEXT = 'call or text (616) 334-7159';
   const turnstileEntries = [];
+  // idle | loading | ready | failed
   let turnstileScriptState = 'idle';
 
+  // Per-form widget state:
+  //   failed      no widget can produce a token right now (script blocked,
+  //               render failed, unsupported browser, widget misconfigured).
+  //               A submit does not wait.
+  //   errored     the widget reported a problem Turnstile retries by itself.
+  //               A submit waits for that retry.
+  //   interactive Cloudflare is showing the visitor a box to tick.
   function settleTurnstile(entry) {
     const waiters = entry.waiters;
     entry.waiters = [];
@@ -140,16 +152,20 @@ document.addEventListener('DOMContentLoaded', function () {
   function renderTurnstile(entry) {
     if (entry.widgetId !== null || !window.turnstile) return;
     const width = entry.slot.clientWidth;
+    let widgetId;
     try {
-      entry.widgetId = window.turnstile.render(entry.slot, {
+      widgetId = window.turnstile.render(entry.slot, {
         sitekey: entry.slot.getAttribute('data-turnstile-sitekey'),
         action: entry.slot.getAttribute('data-turnstile-action') || undefined,
         theme: 'light',
-        // The standard widget needs 300px; narrow phones get the compact one.
+        // The standard widget needs 300px; narrower slots get the compact
+        // one. The stylesheet reserves the matching height the same way.
         size: width > 0 && width < 300 ? 'compact' : 'flexible',
         callback: function (token) {
           entry.token = token;
           entry.failed = false;
+          entry.errored = false;
+          entry.interactive = false;
           settleTurnstile(entry);
         },
         'expired-callback': function () {
@@ -157,9 +173,27 @@ document.addEventListener('DOMContentLoaded', function () {
         },
         'timeout-callback': function () {
           entry.token = '';
+          entry.interactive = false;
         },
-        'error-callback': function () {
-          failTurnstile(entry);
+        'before-interactive-callback': function () {
+          entry.interactive = true;
+          if (entry.onInteractive) entry.onInteractive();
+        },
+        'after-interactive-callback': function () {
+          entry.interactive = false;
+        },
+        'error-callback': function (code) {
+          const text = String(code || 'unknown');
+          entry.token = '';
+          // 1100xx-1105xx are the widget's own setup (site key, hostname,
+          // browser): a retry cannot fix those. Anything else Turnstile
+          // retries by itself, so a submit waits for it.
+          if (/^110[0-5]/.test(text)) failTurnstile(entry);
+          else entry.errored = true;
+          if (window.console && console.warn) {
+            console.warn('Turnstile spam check error ' + text + ' (see docs/contact-form-setup.md).');
+          }
+          // Handled here; stops Turnstile from also throwing.
           return true;
         },
         'unsupported-callback': function () {
@@ -167,54 +201,103 @@ document.addEventListener('DOMContentLoaded', function () {
         },
       });
     } catch {
-      failTurnstile(entry);
+      widgetId = undefined;
     }
+    // render() returns undefined when it could not create the widget.
+    if (typeof widgetId === 'string' && widgetId) entry.widgetId = widgetId;
+    else failTurnstile(entry);
   }
 
   function loadTurnstile() {
     if (turnstileScriptState !== 'idle' || !turnstileEntries.length) return;
     turnstileScriptState = 'loading';
     const script = document.createElement('script');
+    const fail = function () {
+      // Blocked by an ad blocker or network filter, a dropped connection,
+      // or Cloudflare is down.
+      turnstileScriptState = 'failed';
+      if (script.parentNode) script.parentNode.removeChild(script);
+      turnstileEntries.forEach(failTurnstile);
+    };
     script.src = TURNSTILE_SRC;
     script.async = true;
     script.onload = function () {
+      // A filter can answer the request with an empty or substitute script.
+      if (!window.turnstile || typeof window.turnstile.render !== 'function') {
+        fail();
+        return;
+      }
       turnstileScriptState = 'ready';
       turnstileEntries.forEach(renderTurnstile);
     };
-    script.onerror = function () {
-      // Blocked by an ad blocker or network filter, or Cloudflare is down.
-      turnstileScriptState = 'failed';
-      turnstileEntries.forEach(failTurnstile);
-    };
+    script.onerror = fail;
     document.head.appendChild(script);
   }
 
-  // Resolves with a token, or '' if none arrives within TURNSTILE_WAIT_MS.
-  function turnstileToken(entry) {
+  // A failed load or render gets one fresh attempt per submit: a phone that
+  // dropped its signal for a moment is not an ad blocker.
+  function retryTurnstile(entry) {
+    if (turnstileScriptState === 'failed') {
+      turnstileScriptState = 'idle';
+      turnstileEntries.forEach(function (other) {
+        if (other.widgetId === null) other.failed = false;
+      });
+      loadTurnstile();
+    } else if (turnstileScriptState === 'ready' && entry.failed && entry.widgetId === null) {
+      entry.failed = false;
+      renderTurnstile(entry);
+    }
+  }
+
+  // Resolves with a token, or '' if none arrives in time. `onInteractive`
+  // is called if Cloudflare asks the visitor to tick a box while we wait.
+  function turnstileToken(entry, onInteractive) {
     return new Promise(function (resolve) {
-      if (!entry || entry.token || entry.failed) {
-        resolve(entry ? entry.token : '');
+      if (!entry) {
+        resolve('');
+        return;
+      }
+      if (!entry.token) retryTurnstile(entry);
+      if (entry.token || entry.failed) {
+        resolve(entry.token);
         return;
       }
       loadTurnstile();
       let settled = false;
+      let timer = 0;
       const finish = function () {
         if (settled) return;
         settled = true;
         window.clearTimeout(timer);
+        entry.onInteractive = null;
         resolve(entry.token);
       };
-      const timer = window.setTimeout(finish, TURNSTILE_WAIT_MS);
+      const waitFor = function (ms) {
+        window.clearTimeout(timer);
+        timer = window.setTimeout(function () {
+          // Turnstile's own retry did not recover in time: stop waiting on
+          // later submits until the widget reports a token again.
+          if (entry.errored && !entry.token) entry.failed = true;
+          finish();
+        }, ms);
+      };
       entry.waiters.push(finish);
+      entry.onInteractive = function () {
+        onInteractive();
+        waitFor(TURNSTILE_INTERACTIVE_WAIT_MS);
+      };
+      if (entry.interactive) entry.onInteractive();
+      else waitFor(TURNSTILE_WAIT_MS);
     });
   }
 
-  // A token is single-use: once a request has gone out, get a fresh one.
   function resetTurnstile(entry) {
     if (!entry) return;
     entry.token = '';
     if (entry.widgetId === null || !window.turnstile) return;
     entry.failed = false;
+    entry.errored = false;
+    entry.interactive = false;
     try {
       window.turnstile.reset(entry.widgetId);
     } catch {
@@ -232,9 +315,19 @@ document.addEventListener('DOMContentLoaded', function () {
     const turnstileSlot = form.querySelector('[data-turnstile-sitekey]');
     let turnstileEntry = null;
     let submitting = false;
+    let restoreFocus = false;
 
     if (turnstileSlot) {
-      turnstileEntry = { slot: turnstileSlot, widgetId: null, token: '', failed: false, waiters: [] };
+      turnstileEntry = {
+        slot: turnstileSlot,
+        widgetId: null,
+        token: '',
+        failed: false,
+        errored: false,
+        interactive: false,
+        onInteractive: null,
+        waiters: [],
+      };
       turnstileEntries.push(turnstileEntry);
       form.addEventListener('focusin', loadTurnstile, { once: true });
       form.addEventListener('pointerdown', loadTurnstile, { once: true, passive: true });
@@ -248,6 +341,9 @@ document.addEventListener('DOMContentLoaded', function () {
 
     function setBusy(busy) {
       if (!submitButton) return;
+      // A disabled button drops keyboard focus to the top of the page;
+      // remember it so the visitor is put back where they were.
+      if (busy) restoreFocus = document.activeElement === submitButton;
       submitButton.disabled = busy;
       if (busy) {
         submitButton.setAttribute('aria-busy', 'true');
@@ -255,6 +351,9 @@ document.addEventListener('DOMContentLoaded', function () {
       } else {
         submitButton.removeAttribute('aria-busy');
         submitButton.textContent = originalLabel;
+        const active = document.activeElement;
+        if (restoreFocus && (!active || active === document.body)) submitButton.focus();
+        restoreFocus = false;
       }
     }
 
@@ -291,8 +390,18 @@ document.addEventListener('DOMContentLoaded', function () {
       setStatus(waitingOnCheck ? 'Running a quick spam check...' : 'Sending...', 'pending');
 
       const action = form.getAttribute('action') || '/api/contact';
-      turnstileToken(turnstileEntry)
+      // What was true when the request went out; the widget can change
+      // state again before the answer arrives.
+      let sentToken = '';
+      let scriptBlocked = false;
+      let widgetFailed = false;
+      turnstileToken(turnstileEntry, function () {
+        setStatus('One more step: please tick the "Verify you are human" box just above the button.', 'pending');
+      })
         .then(function (token) {
+          sentToken = token;
+          scriptBlocked = turnstileScriptState === 'failed';
+          widgetFailed = Boolean(turnstileEntry && turnstileEntry.failed);
           setStatus('Sending...', 'pending');
           const body = new FormData(form);
           // Milliseconds since the page started loading; the server treats
@@ -322,28 +431,50 @@ document.addEventListener('DOMContentLoaded', function () {
             });
         })
         .then(function (result) {
-          if (result.response.ok && result.json.ok === true) {
-            setStatus(result.json.message || "Thanks — we'll respond within one business day.", 'success');
+          const json = result.json || {};
+          if (result.response.ok && json.ok === true) {
+            setStatus(json.message || "Thanks — we'll respond within one business day.", 'success');
             form.reset();
             tteTrack('generate_lead', { formName: form.getAttribute('name') || 'unnamed' });
-          } else if (result.response.status === 403 && turnstileEntry && turnstileEntry.failed) {
+          } else if (json.code === 'verification-missing' && turnstileEntry && !sentToken) {
+            // The server wanted a spam-check token and this page had none to
+            // send. Say why, as far as this page knows; the typed details
+            // are still in the form.
+            if (scriptBlocked) {
+              setStatus(
+                "Our spam check couldn't load. An ad blocker or privacy filter may be blocking it. Please " +
+                  CALL_OR_TEXT +
+                  ', or pause the blocker and press the button again.',
+                'error'
+              );
+            } else if (widgetFailed) {
+              setStatus(
+                'Our spam check hit a problem on this device. Please ' + CALL_OR_TEXT + ', or try again in a minute.',
+                'error'
+              );
+            } else {
+              setStatus(
+                'The spam check didn\'t finish in time. Your details are still here: if a "Verify you are human" box is showing above the button, tick it, then press the button again. Or ' +
+                  CALL_OR_TEXT +
+                  '.',
+                'error'
+              );
+            }
+          } else {
             setStatus(
-              "Our spam check couldn't load. An ad blocker or privacy filter may be blocking it. Please call or text (616) 334-7159, or pause the blocker and reload this page.",
+              json.error || 'Something went wrong. Please call (616) 334-7159 or email info@toptier-electrical.com.',
               'error'
             );
-          } else {
-            const message =
-              result.json && result.json.error
-                ? result.json.error
-                : 'Something went wrong. Please call (616) 334-7159 or email info@toptier-electrical.com.';
-            setStatus(message, 'error');
           }
         })
         .catch(function () {
           setStatus('Network error. Please call (616) 334-7159 or email info@toptier-electrical.com.', 'error');
         })
         .then(function () {
-          resetTurnstile(turnstileEntry);
+          // A token is single-use: once one has gone out, get a fresh one.
+          // If none went out, a check may still be in progress (or a token
+          // may have just arrived), so it is left alone for the next press.
+          if (sentToken || (turnstileEntry && turnstileEntry.failed)) resetTurnstile(turnstileEntry);
           setBusy(false);
           submitting = false;
         });

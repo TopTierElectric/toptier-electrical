@@ -1,9 +1,9 @@
-interface Env {
+import { formVerificationState } from '../_lib/form-verification.ts';
+import type { FormVerificationEnv } from '../_lib/form-verification.ts';
+
+interface Env extends FormVerificationEnv {
   CF_PAGES_COMMIT_SHA?: string;
   CF_PAGES_BRANCH?: string;
-  CF_PAGES_URL?: string;
-  TURNSTILE_SECRET_KEY?: string;
-  PUBLIC_TURNSTILE_SITE_KEY?: string;
 }
 
 interface PagesContext<E> {
@@ -20,21 +20,29 @@ interface PagesContext<E> {
 // to "unknown" so the endpoint never errors.
 //
 // No secrets are exposed. Commit SHAs and branch names are visible in
-// the public Git repository anyway. The endpoint is rate-limited only
+// the public Git repository anyway. The per-deployment *.pages.dev URL is
+// deliberately not reported: it is an alternate way in to the site that
+// nothing public needs to know. The endpoint is rate-limited only
 // implicitly through Cloudflare's per-IP defaults.
 //
 // `formVerification` reports whether /api/contact is enforcing Cloudflare
-// Turnstile, so a half-finished key setup is visible without submitting a
-// form. It reports only which keys are present, never their values.
+// Turnstile on THIS deployment, using the same check the form handler uses
+// (functions/_lib/form-verification.ts): "enforcing" means the secret is set
+// and the deployed form pages really contain the widget. Any other value
+// means submissions are being accepted without the check:
+//   off                - not set up
+//   secret-key-missing - the widget is on the pages, TURNSTILE_SECRET_KEY is not set
+//   widget-not-built   - the secret is set, but the pages were built without
+//                        PUBLIC_TURNSTILE_SITE_KEY, so there is no widget
+//   unknown            - the secret is set, but the deployed page could not be read
 export const onRequestGet = async (context: PagesContext<Env>): Promise<Response> => {
-  const { env } = context;
+  const { env, request } = context;
   const body = {
     ok: true,
     commit: env.CF_PAGES_COMMIT_SHA || 'unknown',
     branch: env.CF_PAGES_BRANCH || 'unknown',
-    deploymentUrl: env.CF_PAGES_URL || 'unknown',
     runtime: 'cloudflare-pages',
-    formVerification: formVerificationState(env),
+    formVerification: await formVerificationState(env, request.url),
     checkedAt: new Date().toISOString(),
   };
   return new Response(JSON.stringify(body), {
@@ -46,14 +54,3 @@ export const onRequestGet = async (context: PagesContext<Env>): Promise<Response
     },
   });
 };
-
-// Mirrors the rule in functions/api/contact.ts: enforced only when both
-// keys are set.
-function formVerificationState(env: Env): 'enforcing' | 'off' | 'secret-key-missing' | 'site-key-missing' {
-  const hasSecret = Boolean(env.TURNSTILE_SECRET_KEY);
-  const hasSiteKey = Boolean(env.PUBLIC_TURNSTILE_SITE_KEY);
-  if (hasSecret && hasSiteKey) return 'enforcing';
-  if (hasSiteKey) return 'secret-key-missing';
-  if (hasSecret) return 'site-key-missing';
-  return 'off';
-}

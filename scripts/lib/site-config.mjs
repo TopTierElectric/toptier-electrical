@@ -24,6 +24,16 @@ export const validateSiteConfig = (config) => {
     if (originHost !== domain) errors.push('site.origin host must match site.domain.');
   }
 
+  // The Turnstile SITE key is public (it is printed in the page source).
+  // The SECRET key is longer and must never be committed.
+  const turnstileSiteKey = config.site?.turnstileSiteKey ?? '';
+  if (typeof turnstileSiteKey !== 'string' || /\s/.test(turnstileSiteKey) || turnstileSiteKey.length > 30) {
+    errors.push(
+      'site.turnstileSiteKey must be the Turnstile SITE key (about 24 characters) or empty. ' +
+        'A longer value looks like the secret key, which belongs only in the Cloudflare dashboard.'
+    );
+  }
+
   const placeholderPattern = /your\s+business|example|placeholder|acme/i;
   if (placeholderPattern.test(config.business?.name ?? '')) {
     errors.push('business.name contains placeholder identity text.');

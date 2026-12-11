@@ -17,12 +17,20 @@ for each event below promotes it from a regular event to a Key Event.
 | `clear_estimate_click` | Every primary `/booking` CTA across the site (hero CTAs on hubs, bottom `.cta-section` on every page, sticky bar) | ✅          |
 | `sms_click`            | Every `sms:+16163347159` link                                                                                     | ✅          |
 | `email_click`          | Every `mailto:info@toptier-electrical.com` link                                                                   | ✅          |
-| `form_submit`          | Auto-fires on submit of every `<form>` (booking + contact)                                                        | ✅          |
+| `generate_lead`        | Fires once when `/api/contact` accepts a form (all four lead forms); payload `formName`                           | ✅          |
+
+`generate_lead` is the form conversion. It fires only after the server has
+accepted the submission, so it does not count presses of the button that
+were stopped by a missing field or the spam check. It does still count the
+few accepted submissions that the server flagged as possible spam or
+dropped at the honeypot: telling those apart in the page would tell a bot
+which of its attempts worked.
 
 ## Engagement events (do NOT mark as Conversion — too noisy)
 
 | Event name                | Fires from                                                                                                               | Conversion?                                        |
 | ------------------------- | ------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------- |
+| `form_submit`             | Every press of a form's submit button, including ones stopped by validation or the spam check (use `generate_lead`)      | ❌                                                 |
 | `cta_click`               | Generic CTA tagging via `data-cta` attribute (currently the booking-form submit button)                                  | ❌                                                 |
 | `tool_open`               | `/tools` index card clicks                                                                                               | ❌                                                 |
 | `tool_calculate`          | Submit button of each calculator                                                                                         | ❌                                                 |
@@ -67,7 +75,7 @@ Recommended GA4 → Explore → Funnel exploration steps:
 1. Page view of any hub (`/panel-upgrades`, `/ev-chargers`, etc.)
 2. `clear_estimate_click` OR `phone_click` (lead intent)
 3. Page view of `/booking`
-4. `form_submit` (conversion)
+4. `generate_lead` (conversion)
 
 Each step's drop-off rate tells you where the funnel is leakiest. After
 PR #141 (Option B — this PR), expect step 1→2 to improve because of

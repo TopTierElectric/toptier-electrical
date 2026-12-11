@@ -46,12 +46,15 @@ The function runs on Cloudflare's edge for free. Resend's free tier covers
 
 1. https://dash.cloudflare.com → **Workers & Pages** → **toptier-electrical** project
 2. **Settings** → **Environment variables**
-3. Add for **both** Production and Preview:
+3. Add for **Production**:
 
    | Variable         | Value                        |
    | ---------------- | ---------------------------- |
    | `RESEND_API_KEY` | the `re_...` key from Resend |
    - Click **Encrypt** so the key is treated as a secret.
+   - Leave the Preview environment without it. Preview deployments
+     (`*.pages.dev`) refuse form submissions unless
+     `ALLOW_PREVIEW_SUBMISSIONS` is set there, so they need no keys.
 
 4. **Deployments** → top deployment → **Retry deployment** so the new env var takes effect.
 
@@ -97,79 +100,148 @@ silently skipped.
 ### 7. Spam protection (Cloudflare Turnstile)
 
 The forms are screened in layers. Layers 1–3 are always on; layer 4 turns
-on when its two keys are set.
+on once Turnstile is set up.
 
-1. **Honeypot** — a hidden field real visitors never fill. A filled
-   honeypot is dropped silently.
-2. **Format checks** — links or line breaks in the name/phone/ZIP fields,
-   HTML or BBCode link markup, and oversized fields are rejected with a
-   message the visitor can read and fix.
+1. **Honeypot** — a hidden field real visitors never fill. While Turnstile
+   is off, a submission with it filled is dropped silently (nothing is kept).
+   With Turnstile on, one that also passes the Turnstile check came from a
+   real browser, so it is delivered as `[Possible spam]` instead of dropped.
+2. **Format checks** — links, line breaks or `<` `>` in the short fields
+   (name, phone, city, ZIP), link code (`<a href=…>`, `[url=…]`) in the
+   message, and oversized input are rejected with a message the visitor can
+   read and fix. Ordinary angle brackets in a message
+   (`Jim <jim@example.com>`, `<20A>`) are fine.
 3. **Content screening** — sales-pitch wording (SEO, web design, lead
    generation, funding…), link shorteners, bulk-mail opt-out language,
    non-Latin scripts, and implausibly fast submissions add up to a score.
-   A message over the threshold is **still emailed**, with the subject
+   A message at or over the threshold is **still emailed**, with the subject
    prefixed `[Possible spam]` and the reasons listed at the top, but it
    does **not** send the text alert or the customer auto-reply. Nothing is
    ever discarded at this layer, so a misjudged real lead is not lost.
 4. **Cloudflare Turnstile** — an automated "is this a real browser" check
-   (free, no puzzles for normal visitors). A submission without a valid
-   token is rejected with a message asking the visitor to retry or call.
+   (free; most visitors see nothing, a few are asked to tick a box). A
+   submission without a valid token is rejected with a message asking the
+   visitor to retry or call.
+
+Preview deployments (`*.pages.dev`) and local copies of the site refuse
+form submissions outright: they sit outside this protection and no customer
+is ever sent to one.
 
 #### Turning Turnstile on
+
+Turnstile has two keys. The **site key** is public and is built into the
+pages. The **secret key** stays in the Cloudflare dashboard.
 
 1. https://dash.cloudflare.com → **Turnstile** → **Add widget**
    - Hostname: `toptier-electrical.com` (this also covers `www.`)
    - Widget mode: **Managed**
-2. Copy the **Site key** and the **Secret key**.
-3. **Workers & Pages** → **toptier-electrical** → **Settings** →
-   **Environment variables** → add to **Production**:
+2. Copy the **Site key** and the **Secret key** (both come from the same
+   widget; a pair from two different widgets will not work).
+3. **Secret key** → **Workers & Pages** → **toptier-electrical** →
+   **Settings** → **Variables and Secrets** → **Add**, type **Secret**,
+   name `TURNSTILE_SECRET_KEY`, environment **Production**.
+4. **Site key** → put it in `src/data/site.json` as `site.turnstileSiteKey`
+   and merge that change. It is safe to share and commit: it is printed in
+   the page source of every site that uses Turnstile. `npm run verify`
+   refuses a value long enough to be the secret key.
+5. Merging deploys the site. If the secret was added after the last
+   deployment, also use **Deployments** → top deployment → **Retry
+   deployment** so it takes effect.
+6. Open https://www.toptier-electrical.com/api/health and read
+   `formVerification`:
 
-   | Variable                    | Value          | Type               |
-   | --------------------------- | -------------- | ------------------ |
-   | `PUBLIC_TURNSTILE_SITE_KEY` | the site key   | Plain text         |
-   | `TURNSTILE_SECRET_KEY`      | the secret key | Secret (encrypted) |
+   | Value                | Meaning                                                                                     |
+   | -------------------- | ------------------------------------------------------------------------------------------- |
+   | `enforcing`          | On: the secret is set and the live form pages contain the widget.                           |
+   | `off`                | Not set up.                                                                                 |
+   | `secret-key-missing` | The widget is on the pages, but `TURNSTILE_SECRET_KEY` is not set for this deployment.      |
+   | `widget-not-built`   | The secret is set, but the live pages have no widget: the site key did not reach the build. |
+   | `unknown`            | The secret is set, but the live form page could not be read. Treated as off.                |
 
-4. **Deployments** → top deployment → **Retry deployment**. The site key
-   is baked into the pages at build time, so the redeploy is required.
-5. Check https://www.toptier-electrical.com/api/health — `formVerification`
-   should read `"enforcing"`. Then send one real test through `/contact`:
-   a small Cloudflare box appears above the submit button, and the email
-   that arrives ends with `Human verification: passed (Cloudflare Turnstile)`.
+   Anything other than `enforcing` means forms are still accepted **without**
+   the check. That is deliberate: the check is only enforced when the live
+   page really has the widget, so a half-finished setup can never reject
+   every visitor.
 
-Both keys are required. With only one set, verification stays **off** (the
-health endpoint says which one is missing) rather than rejecting visitors.
-Leave the Preview environment without keys: preview deployments run on
-`*.pages.dev` hostnames the widget does not cover.
+7. **Send one real test through `/contact`.** This is the only way to
+   confirm the two keys belong together. Expect a small Cloudflare box
+   above the submit button, the normal thank-you message, and an email
+   whose second line reads `Human verification: passed (Cloudflare Turnstile)`.
+   If instead the form says the spam check "expired or didn't complete"
+   every time, the site key and secret key are from different widgets:
+   re-copy both from the same one.
+
+> **Why the site key is in the repository.** This project is configured
+> through `wrangler.jsonc`, and Cloudflare then treats that file as the
+> source of truth: plain-text variables are normally read-only in the
+> dashboard (secrets can still be added there). A `PUBLIC_TURNSTILE_SITE_KEY` build
+> variable, where one can be set, overrides the value in `site.json`.
 
 #### How failures are handled
 
-| Situation                                            | What happens                                                                    |
-| ---------------------------------------------------- | ------------------------------------------------------------------------------- |
-| Visitor's token is missing, expired, or already used | Rejected; the form shows a retry / call-or-text message                         |
-| Ad blocker stops the Turnstile script                | Rejected; the form explains the blocker and offers call or text                 |
-| Cloudflare's verification service is unreachable     | Delivered anyway, subject prefixed `[Unverified]`                               |
-| The secret key is wrong                              | Delivered anyway, subject prefixed `[Unverified]` — fix the key if you see this |
-| JavaScript is off (plain form post)                  | Rejected with a plain error page that offers call, text, and the form link      |
+| Situation                                             | What happens                                                                                          |
+| ----------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| Visitor's token is missing, expired, or already used  | Rejected; the form says what to do and offers call or text. What the visitor typed stays in the form. |
+| Cloudflare asks the visitor to tick a box             | The form says so and waits up to two minutes for them.                                                |
+| Ad blocker or filter stops the Turnstile script       | Rejected; the form explains the blocker and offers call or text.                                      |
+| Cloudflare's verification service is down or erroring | Delivered anyway with the text alert, subject prefixed `[Unverified]`.                                |
+| Cloudflare rejects the secret key (mistyped, deleted) | Delivered by email only (no text alert, no auto-reply), subject prefixed `[Unverified]`. Fix the key. |
+| Site key and secret key are from different widgets    | Every submission is rejected as an invalid token. Step 7's test submission catches this.              |
+| JavaScript is off (plain form post)                   | Rejected with a plain error page that offers call, text, and the form link.                           |
 
-To turn Turnstile off, delete either variable and redeploy.
+To turn Turnstile off, delete `TURNSTILE_SECRET_KEY` and redeploy (the
+widget may stay on the pages; it is ignored without the secret).
 
 #### Troubleshooting
 
-- **No widget on the form** — `PUBLIC_TURNSTILE_SITE_KEY` was not present
-  at build time. Confirm it is set for Production and redeploy.
+- **No widget on the form / health says `widget-not-built`** —
+  `site.turnstileSiteKey` is empty in the deployed build. Add it and
+  deploy. A site built on a laptop and uploaded with `npm run deploy` uses
+  whatever key that build had.
 - **Widget shows an error** — the hostname is not on the widget's list
   (Cloudflare dashboard → Turnstile → the widget → Hostnames), or the
   browser console shows a Content-Security-Policy block. The policy in
   `public/_headers` must list `https://challenges.cloudflare.com` under
-  both `script-src` and `frame-src`.
-- **Every email says `[Unverified]`** — the secret key does not match the
-  site key. Re-copy both from the same widget.
+  both `script-src` and `frame-src`. The browser console also shows
+  `Turnstile spam check error <code>`; Cloudflare documents the codes.
+  On preview deployments the widget reports an invalid domain unless
+  `toptier-electrical.pages.dev` is added to its hostnames. That is
+  harmless: previews do not accept submissions.
+- **Every email says `[Unverified]`** — Cloudflare is rejecting the secret
+  key, or its verification service is failing. The second line of the email
+  says which. For a rejected key, re-copy the secret from the widget.
+- **No emails at all since turning it on** — see step 7: mismatched keys
+  reject every visitor. The Function log (Workers & Pages → the project → the latest
+  deployment → Functions → Real-time Logs) shows `Turnstile rejected the token:` with
+  Cloudflare's reason for each rejection.
 - **Uptime alerts after adding a firewall or rate-limit rule** — the
   monitors in `monitoring/` fetch `/contact`, `/thank-you`, and
   `/script.js` from GitHub's servers every 30 minutes; a rule that
   challenges datacenter traffic will trip them.
 
-The decision logic is covered by `npm run test:contact-function`.
+#### Deployments made before Turnstile was switched on
+
+Every past deployment keeps its own `<hash>.toptier-electrical.pages.dev`
+address with the code and keys it was published with, so old ones still
+accept form posts with no check. Those addresses are not linked or indexed
+and are hard to guess, so this is a low risk, but it can be closed after
+go-live with either of:
+
+- **Workers & Pages** → the project → **Settings** → **General** →
+  enable the **Access policy**, which puts the project's `*.pages.dev`
+  deployment addresses behind a Cloudflare login (afterwards, confirm an
+  old deployment address asks for one), or
+- delete old deployments, or rotate `RESEND_API_KEY` and
+  `TWILIO_AUTH_TOKEN` (old deployments keep the old values).
+
+#### What is tested
+
+`npm run test:contact-function` covers the server's decisions (reject,
+flag, deliver, alert) against mocked Resend, Twilio and Cloudflare, plus a
+corpus of 200 realistic customer messages that must not be flagged and a
+set of typical pitches that must be. The page script is checked in a
+browser by `node scripts/e2e-forms.mjs`, which is run by hand (it needs
+Chromium) and is not part of CI.
 
 ## Cleanup of the old MailChannels records (optional)
 
@@ -187,14 +259,19 @@ locally:
 
 ```bash
 npm run build
-RESEND_API_KEY=re_... npx wrangler pages dev dist --compatibility-date=2025-03-30
+npx wrangler pages dev dist --compatibility-date=2025-03-30 \
+  --binding RESEND_API_KEY=re_... --binding ALLOW_PREVIEW_SUBMISSIONS=1
 ```
 
-Then submit `/contact` at `http://localhost:8788/contact`. Sends go to
-Resend's real production API — submissions will reach the recipient inbox.
-Use `CONTACT_RECIPIENT` to redirect to a test inbox if needed.
+Then submit `/contact` at `http://localhost:8788/contact`.
+`ALLOW_PREVIEW_SUBMISSIONS` is what lets a local or preview copy deliver
+at all; without it the form answers with a "preview copy" message. With it,
+sends go to Resend's real production API and reach the recipient inbox,
+tagged `[Preview site]` and without a text alert. Use `CONTACT_RECIPIENT`
+to redirect to a test inbox if needed.
 
-To exercise Turnstile locally, build and run with Cloudflare's dummy keys
-(`PUBLIC_TURNSTILE_SITE_KEY=1x00000000000000000000AA` always passes, paired
-with `TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA`). Never put
-real keys in the repository.
+To exercise Turnstile locally, build and run with Cloudflare's dummy keys:
+`PUBLIC_TURNSTILE_SITE_KEY=1x00000000000000000000AA npm run build` (always
+passes), then add `--binding TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA`
+to the `wrangler pages dev` command. Never put the real secret key in the
+repository.
