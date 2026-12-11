@@ -4,17 +4,20 @@
 # Host and protocol canonicalization does NOT live here (this file
 # cannot match on host or scheme). functions/_middleware.ts 308s the
 # apex host and plain-http requests to https://www.toptier-electrical.com
-# with path and query preserved, and it runs before these rules.
+# and runs before these rules. For a GET it sends the visitor straight to
+# wherever these rules would end up, so the two never add up to two hops.
 #
 # Canonical host is `www.toptier-electrical.com`. Every sitemap entry,
 # OG URL, and `<link rel="canonical">` points there.
 #
 # Ordering: static rules first, placeholder rules last. Each legacy
-# source also has a trailing-slash twin that goes straight to the final
-# URL; without the twin, `/old/` would match the placeholder rule first
-# and take two hops (`/old/` -> `/old` -> final).
-# scripts/check-redirect-resolution.mjs enforces single-hop resolution
-# against the built site.
+# page source also has a trailing-slash twin that goes straight to the
+# final URL with the same status; without the twin, `/old/` would match
+# the placeholder rule first and take two hops (`/old/` -> `/old` ->
+# final). Sources that name a file (/index.html, /sitemap.xml, the old
+# logo PNGs) have no twin: nobody requests those with a trailing slash.
+# scripts/check-redirect-resolution.mjs enforces all of this against the
+# built site.
 
 # Legacy entry aliases
 /index / 301

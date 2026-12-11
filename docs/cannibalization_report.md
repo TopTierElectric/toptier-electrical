@@ -8,7 +8,7 @@
 
 2. **Code corrections vs electrical repairs**
    - `/code-corrections` and `/electrical-repairs` overlap on troubleshooting/corrections intent.
-   - **Status:** existing redirect retained (`/code-corrections -> /electrical-repairs`) to consolidate ownership.
+   - **Status:** _(corrected)_ there is no such redirect. `/code-corrections` is a live page with its own canonical; the overlap is handled by keeping the two pages' intent distinct, not by a redirect.
 
 3. **Reviews vs testimonials**
    - `/reviews` overlaps with `/testimonials` intent.

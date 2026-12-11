@@ -5,9 +5,10 @@
 // it simulates how Cloudflare Pages resolves a request (the _redirects
 // rules in order, first match wins, then Pages' automatic HTML handling)
 // against the built site in dist/ and fails when
-//   - a redirect rule's source is a live page (the rule shadows it),
-//   - a rule is shadowed by an earlier rule and can never fire,
-//   - a rule ends in a 404, a loop, or a multi-hop chain,
+//   - a rule's source is a live page (the rule shadows it),
+//   - a static rule is shadowed by an earlier rule and can never fire,
+//   - a static rule, or a pattern rule with a fixed target, ends in a 404,
+//     a loop, a multi-hop chain, or a non-canonical spelling of this site,
 //   - a legacy source and its trailing-slash twin disagree on where they go,
 //   - the trailing-slash form of a live page or of a legacy redirect
 //     source does not reach its final URL in exactly one hop,
@@ -15,9 +16,12 @@
 //     og:url, JSON-LD block, RSS feed or sitemap redirects, 404s, or is
 //     written with a non-canonical host or scheme.
 //
-// Not modelled here: the host hop (apex, http, pages.dev to https://www),
-// which functions/_middleware.ts performs and scripts/test-middleware.mjs
-// covers, and Function routes, which are taken from the functions/ tree.
+// Not covered: pattern rules whose target repeats a placeholder (such as
+// /blog/:slug/ -> /blog/:slug) are only exercised through the real pages
+// they match; sources that name a file (/sitemap.xml, /index.html, the
+// legacy logo PNGs) have no trailing-slash twin; the host hop (apex, http,
+// pages.dev to https://www) is functions/_middleware.ts, covered by
+// scripts/test-middleware.mjs; Function routes are taken from functions/.
 //
 // Run after `npm run build`: node scripts/check-redirect-resolution.mjs
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
@@ -28,7 +32,7 @@ const FUNCTIONS = process.argv[3] || 'functions';
 const ORIGIN = 'https://www.toptier-electrical.com';
 // Every spelling of this site's own hosts. Only ORIGIN is canonical; the
 // rest redirect, so they must not appear in links, canonicals or schema.
-const OWN_HOST_RE = /^(?:https?:)?\/\/(?:www\.)?toptier-electrical\.(?:com|pages\.dev)(?=[/?#]|$)/i;
+const OWN_HOST_RE = /^(?:https?:)?\/\/(?:www\.)?toptier-electrical\.(?:com|pages\.dev)(?::\d+)?(?=[/?#]|$)/i;
 const MAX_HOPS = 10;
 
 if (!existsSync(join(DIST, '_redirects'))) {
@@ -149,8 +153,13 @@ function resolve(path) {
     const result = step(current);
     if (result.type !== 'redirect') return { final: current, result: result.type, hops };
     hops.push(`${current} -[${result.status} ${result.via}]-> ${result.to}`);
-    if (isExternal(result.to)) return { final: result.to, result: 'external', hops };
-    const next = pathOf(result.to);
+    // A target written as a full URL of this site is resolved like a path
+    // when it is the canonical origin, and refused in any other spelling.
+    let to = result.to;
+    if (to === ORIGIN || to.startsWith(`${ORIGIN}/`)) to = to.slice(ORIGIN.length) || '/';
+    else if (OWN_HOST_RE.test(to)) return { final: to, result: 'NON-CANONICAL-HOST', hops };
+    if (isExternal(to)) return { final: to, result: 'external', hops };
+    const next = pathOf(to);
     if (seen.has(next)) return { final: next, result: 'LOOP', hops };
     seen.add(next);
     current = next;
@@ -163,6 +172,12 @@ const fail = (message) => errors.push(message);
 const describe = (r) => (r.hops.length ? ` [${r.hops.join(' ; ')}]` : '');
 // A rule may end on a live URL of this site or leave the site entirely.
 const endsWell = (resolved) => resolved.result === '200' || resolved.result === 'external';
+// Where a redirect target written in a rule ends up.
+function resolveTarget(to) {
+  if (to === ORIGIN || to.startsWith(`${ORIGIN}/`)) return resolve(pathOf(to.slice(ORIGIN.length) || '/'));
+  if (OWN_HOST_RE.test(to)) return { final: to, result: 'NON-CANONICAL-HOST', hops: [] };
+  return resolve(pathOf(to));
+}
 
 // 1. Static rules: one hop to a live URL, not shadowing a page, not shadowed.
 const staticRules = rules.filter((rule) => !rule.from.includes(':') && !rule.from.includes('*'));
@@ -175,15 +190,36 @@ for (const rule of staticRules) {
     fail(`${label}: never fires, ${first.via} matches first`);
     continue;
   }
+  if (rule.status === 200) {
+    // A rewrite: the content served here must itself be a plain 200.
+    const served = resolve(pathOf(rule.to));
+    if (served.result !== '200' || served.hops.length) {
+      fail(`${label}: rewrite target is not a direct 200 (${served.result})${describe(served)}`);
+    }
+    continue;
+  }
   const resolved = resolve(rule.from);
   if (!endsWell(resolved)) fail(`${label}: ends in ${resolved.result}${describe(resolved)}`);
   else if (resolved.hops.length !== 1) fail(`${label}: ${resolved.hops.length}-hop chain${describe(resolved)}`);
 }
 
+// 1b. Pattern rules with a fixed target: the target must be a live URL.
+for (const rule of rules) {
+  if (staticRules.includes(rule) || /:[A-Za-z]/.test(rule.to)) continue;
+  const label = `_redirects:${rule.line} (${rule.from} -> ${rule.to})`;
+  const offSite = isExternal(rule.to) && !OWN_HOST_RE.test(rule.to);
+  const direct = offSite ? { result: 'external', hops: [] } : resolveTarget(rule.to);
+  if (direct.result !== '200' && direct.result !== 'external') {
+    fail(`${label}: target ends in ${direct.result}${describe(direct)}`);
+  } else if (direct.hops.length) {
+    fail(`${label}: target redirects again${describe(direct)}`);
+  }
+}
+
 // 2. Trailing-slash form of every legacy redirect source: one hop, and to
 //    the same place with the same status as the source without the slash.
 for (const rule of staticRules) {
-  if (rule.from.endsWith('/') || /\.[a-z0-9]+$/i.test(rule.from)) continue;
+  if (rule.status === 200 || rule.from.endsWith('/') || /\.[a-z0-9]+$/i.test(rule.from)) continue;
   const resolved = resolve(`${rule.from}/`);
   if (!endsWell(resolved)) fail(`${rule.from}/: ends in ${resolved.result}${describe(resolved)}`);
   else if (resolved.hops.length !== 1) fail(`${rule.from}/: ${resolved.hops.length}-hop chain${describe(resolved)}`);
@@ -276,7 +312,7 @@ for (const file of htmlFiles) {
   const page = relative(DIST, file);
   const html = readFileSync(file, 'utf8');
 
-  for (const match of html.matchAll(/<(a|area|form|link|meta)\b[^>]*>/gi)) {
+  for (const match of html.matchAll(/<(a|area|form|link|meta)\b(?:"[^"]*"|'[^']*'|[^>"'])*>/gi)) {
     const tag = match[0];
     const name = match[1].toLowerCase();
     if (name === 'a' || name === 'area') {
@@ -297,7 +333,7 @@ for (const file of htmlFiles) {
     }
   }
 
-  for (const match of html.matchAll(/<script\b[^>]*type="?application\/ld\+json"?[^>]*>([\s\S]*?)<\/script>/gi)) {
+  for (const match of html.matchAll(/<script\b[^>]*type=["']?application\/ld\+json["']?[^>]*>([\s\S]*?)<\/script>/gi)) {
     let data;
     try {
       data = JSON.parse(match[1]);
@@ -308,9 +344,7 @@ for (const file of htmlFiles) {
     walkJsonLd(data, (value, key, inBreadcrumb) => {
       // URL templates ("...?q={search_term_string}") are not URLs.
       if (value.includes('{') || /\s/.test(value)) return;
-      if (!value.startsWith('/') || key === 'item' || key === 'url' || key === '@id') {
-        checkUrl(value, page, inBreadcrumb && key === 'item' ? 'breadcrumb' : 'schema');
-      }
+      checkUrl(value, page, inBreadcrumb && key === 'item' ? 'breadcrumb' : 'schema');
     });
   }
 }
@@ -318,8 +352,11 @@ for (const file of htmlFiles) {
 // 5. Feeds and sitemaps.
 for (const file of files.filter((f) => /(?:^|[\\/])rss\.xml$/.test(f))) {
   const xml = readFileSync(file, 'utf8');
-  for (const match of xml.matchAll(/<(?:link|guid)\b[^>]*>([^<]+)<\/(?:link|guid)>/g)) {
+  for (const match of xml.matchAll(/<(?:link|guid)\b[^>]*>\s*(?:<!\[CDATA\[)?\s*([^<\]\s]+)/g)) {
     checkUrl(match[1], relative(DIST, file), 'feed');
+  }
+  for (const match of xml.matchAll(/<(?:atom:)?link\b[^>]*\bhref=["']([^"']+)["']/g)) {
+    checkUrl(match[1].replace(/&amp;/g, '&'), relative(DIST, file), 'feed');
   }
 }
 for (const file of files.filter((f) => /sitemap-\d+\.xml$/.test(f))) {

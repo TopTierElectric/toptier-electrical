@@ -75,7 +75,10 @@ async function finalLocation(env: MiddlewareEnv | undefined, request: Request, u
     for (let hop = 0; hop < MAX_PATH_HOPS; hop++) {
       const probe = await env.ASSETS.fetch(new Request(current, { method: 'HEAD', redirect: 'manual' }));
       const location = probe.headers.get('location');
-      if (probe.status < 300 || probe.status > 399 || !location) return current;
+      // Only permanent hops are folded into this (permanent, cacheable)
+      // redirect. A temporary rule is left for the canonical host to answer,
+      // so it stays temporary.
+      if ((probe.status !== 301 && probe.status !== 308) || !location) return current;
       const target = new URL(location, current);
       // A rule pointing off-site is left for the canonical host to apply.
       if (target.origin !== CANONICAL_ORIGIN || seen.has(target.href)) return current;

@@ -1,8 +1,8 @@
 # Analytics Events — Canonical Set
 
 The site fires events into GA4 via the global `[data-ga-event]` dispatch in
-`public/script.js` (see `tteTrack` and the click delegation around lines
-124-165). This doc is the canonical list — what each event means, where it
+`public/script.js` (see `tteTrack` and the click delegation in
+`initEngagementTracking`). This doc is the canonical list — what each event means, where it
 fires from, and which should be marked as **Conversion** in the GA4 admin.
 
 GA4 conversion declarations happen in the **Admin → Events** panel of GA4
@@ -64,7 +64,7 @@ Once events have a week of data, build these audiences in GA4 → Audiences:
 1. **Calculator-engaged visitors** — `tool_result` fired in last 30 days.
    High intent — they have specific equipment needs.
 2. **High-intent non-converters** — `clear_estimate_click` OR `phone_click`
-   fired but NO `form_submit`. Candidates for retargeting if/when ads run.
+   fired but NO `generate_lead`. Candidates for retargeting if/when ads run.
 3. **Service-page deep-readers** — landed on a hub page with `engagement_time_msec`
    > 60s. Cheap proxy for genuine consideration.
 

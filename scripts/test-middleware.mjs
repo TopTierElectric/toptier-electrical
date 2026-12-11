@@ -26,7 +26,8 @@ function assets(rules = {}) {
       if (rule) {
         // Like Cloudflare: a rule without its own query keeps the request's.
         const target = new URL(rule[1], url);
-        const location = target.origin === url.origin ? target.pathname + (target.search || url.search) : target.href;
+        const location =
+          target.origin === url.origin ? target.pathname + (target.search || url.search) + target.hash : target.href;
         return new Response(null, { status: rule[0], headers: { location } });
       }
       return new Response('page', { status: 200 });
@@ -45,6 +46,10 @@ const LEGACY = {
   '/h2': [301, '/h3'],
   '/h3': [301, '/h4'],
   '/h4': [301, '/h5'],
+  '/spring-sale': [302, '/services'],
+  '/parked': [307, '/contact'],
+  '/rates': [301, '/services#pricing'],
+  '/odd': () => new Response('page', { status: 200, headers: { location: '/elsewhere' } }),
 };
 
 async function run(url, { method = 'GET', headers = {}, env = { ASSETS: assets(LEGACY) } } = {}) {
@@ -131,10 +136,35 @@ test('off-site targets, loops and long chains fall back safely', async () => {
   assert.equal(external.location, `${WWW}/google-reviews`, 'an off-site rule is left to the canonical host');
   const loop = await run('https://toptier-electrical.com/a');
   assert.equal(loop.status, 308);
-  assert.ok([`${WWW}/a`, `${WWW}/b`].includes(loop.location));
+  assert.equal(loop.location, `${WWW}/b`);
+  assert.equal(loop.env.ASSETS.probes.length, 2, 'a loop is noticed, not followed to the ceiling');
   const chain = await run('https://toptier-electrical.com/h1');
   assert.equal(chain.env.ASSETS.probes.length, 3, 'never more than three lookups');
   assert.equal(chain.location, `${WWW}/h4`);
+});
+
+test('a temporary path rule is not turned into a permanent redirect', async () => {
+  for (const path of ['/spring-sale', '/parked']) {
+    const r = await run(`https://toptier-electrical.com${path}`);
+    assert.equal(r.status, 308);
+    assert.equal(r.location, `${WWW}${path}`, 'the canonical host answers the temporary rule itself');
+  }
+});
+
+test('HEAD requests are resolved like GETs, fragments survive, and only real redirects are followed', async () => {
+  const head = await run('https://toptier-electrical.com/electrician-ada/', { method: 'HEAD' });
+  assert.equal(head.location, `${WWW}/electrician-ada-mi`);
+  const fragment = await run('https://toptier-electrical.com/rates');
+  assert.equal(fragment.location, `${WWW}/services#pricing`);
+  const notRedirect = await run('https://toptier-electrical.com/odd');
+  assert.equal(notRedirect.location, `${WWW}/odd`, 'a 200 that happens to carry a Location header is a page');
+});
+
+test('the host redirect is cacheable for an hour on both branches', async () => {
+  for (const url of ['https://toptier-electrical.com/services', 'https://toptier-electrical.pages.dev/services']) {
+    const r = await run(url);
+    assert.equal(r.response.headers.get('cache-control'), 'public, max-age=3600', url);
+  }
 });
 
 test('a missing or failing asset server falls back to the plain host swap', async () => {
