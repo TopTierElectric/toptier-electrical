@@ -34,6 +34,9 @@
     "verify:site-config": "node scripts/validate-site-config.mjs",
     "check:workflows": "node scripts/check-workflows.mjs",
     "check:redirects-cloudflare": "node scripts/check-redirects-cloudflare.mjs",
+    "check:redirect-resolution": "node scripts/check-redirect-resolution.mjs",
+    "test:contact-function": "node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/test-contact-function.mjs",
+    "test:middleware": "node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/test-middleware.mjs",
     "check:navigation-sim": "node scripts/check-navigation-sim.mjs",
     "check:performance-budgets": "node scripts/check-performance-budgets.mjs",
     "localseo:ci": "node scripts/local-seo-audit.mjs",
@@ -99,6 +102,7 @@
   "overrides": {
     "brace-expansion@1": "^1.1.21",
     "brace-expansion@2": "^2.1.7",
+    "cross-spawn": "^7.1.2",
     "fast-uri": "^3.1.6",
     "js-yaml": "^4.3.2",
     "nanoid@3": "^3.3.17",

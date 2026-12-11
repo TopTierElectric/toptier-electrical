@@ -2836,6 +2836,32 @@ body.menu-open {
   }
 }
 
+/* Cloudflare Turnstile mount point. Height is reserved so the submit
+   button does not jump when the widget renders: 65px for the standard
+   widget, 140px for the compact one. public/script.js picks compact when
+   the slot is under 300px wide, so the reservation is keyed to the slot's
+   own width (a container query), not the viewport. */
+.tte-turnstile-wrap {
+  container-type: inline-size;
+  margin: 0.25rem 0 0.75rem;
+}
+.contact-form .tte-turnstile-wrap {
+  margin: 0;
+}
+.tte-turnstile {
+  min-height: 65px;
+}
+@container (max-width: 299px) {
+  .tte-turnstile {
+    min-height: 140px;
+  }
+}
+.tte-turnstile-noscript {
+  margin: 0;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+
 /* Sticky CTA safe-area protection */
 .sticky-bar {
   padding-bottom: calc(0.75rem + env(safe-area-inset-bottom));

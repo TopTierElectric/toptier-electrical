@@ -23,7 +23,7 @@ for (const file of htmlFiles) {
   const rel = path.relative(distDir, file).replace(/\\/g, '/');
   const route =
     rel === 'index.html' ? '/' : `/${rel.replace(/index\.html$/, '').replace(/\.html$/, '')}`.replace(/\/$/, '') || '/';
-  if (route === '/404' || route.startsWith('/decapcms')) continue;
+  if (route === '/404') continue;
   const expected = `https://www.toptier-electrical.com${route === '/' ? '/' : route}`;
   const html = fs.readFileSync(file, 'utf8');
   const canonicalMatchA = [...html.matchAll(/<link[^>]*rel=["']canonical["'][^>]*href=["']([^"']+)["'][^>]*>/gi)];

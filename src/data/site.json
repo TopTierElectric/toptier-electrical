@@ -29,6 +29,7 @@
     "domain": "toptier-electrical.com",
     "origin": "https://www.toptier-electrical.com",
     "canonicalBaseUrl": "https://www.toptier-electrical.com",
+    "turnstileSiteKey": "",
     "headers": {
       "assets_cache_immutable": "public, max-age=31536000, immutable"
     }
