@@ -123,17 +123,23 @@ document.addEventListener('DOMContentLoaded', function () {
   // Cloudflare is showing the visitor a box to tick.
   const TURNSTILE_WAIT_MS = 10000;
   const TURNSTILE_INTERACTIVE_WAIT_MS = 120000;
+  // Error-code families Turnstile retries by itself (Cloudflare's
+  // client-side error table). Any other code cannot fix itself on this page.
+  const TURNSTILE_RETRYABLE = /^(?:1106|2005|300|600)/;
   const CALL_OR_TEXT = 'call or text (616) 334-7159';
   const turnstileEntries = [];
   // idle | loading | ready | failed
   let turnstileScriptState = 'idle';
+  let enforcementLookup = null;
 
   // Per-form widget state:
-  //   failed      no widget can produce a token right now (script blocked,
-  //               render failed, unsupported browser, widget misconfigured).
-  //               A submit does not wait.
-  //   errored     the widget reported a problem Turnstile retries by itself.
-  //               A submit waits for that retry.
+  //   failed      there is no widget: the script or the render failed. Tried
+  //               again on the next submit.
+  //   gaveUp      there is a widget but it is not going to produce a token
+  //               (a fatal error code, or an error that did not clear within
+  //               a wait). Cleared only when a token arrives. A submit does
+  //               not wait while either flag is set.
+  //   errored     the widget reported a problem Turnstile is retrying.
   //   interactive Cloudflare is showing the visitor a box to tick.
   function settleTurnstile(entry) {
     const waiters = entry.waiters;
@@ -147,6 +153,11 @@ document.addEventListener('DOMContentLoaded', function () {
     entry.token = '';
     entry.failed = true;
     settleTurnstile(entry);
+  }
+
+  // Tells a submit that is waiting on this widget what just changed.
+  function notifyTurnstile(entry, change) {
+    if (entry.onChange) entry.onChange(change);
   }
 
   function renderTurnstile(entry) {
@@ -164,6 +175,7 @@ document.addEventListener('DOMContentLoaded', function () {
         callback: function (token) {
           entry.token = token;
           entry.failed = false;
+          entry.gaveUp = false;
           entry.errored = false;
           entry.interactive = false;
           settleTurnstile(entry);
@@ -172,24 +184,29 @@ document.addEventListener('DOMContentLoaded', function () {
           entry.token = '';
         },
         'timeout-callback': function () {
+          // The box was shown and not ticked in time.
           entry.token = '';
           entry.interactive = false;
+          notifyTurnstile(entry, 'timeout');
         },
         'before-interactive-callback': function () {
           entry.interactive = true;
-          if (entry.onInteractive) entry.onInteractive();
+          notifyTurnstile(entry, 'interactive');
         },
         'after-interactive-callback': function () {
           entry.interactive = false;
+          notifyTurnstile(entry, 'checking');
         },
         'error-callback': function (code) {
           const text = String(code || 'unknown');
           entry.token = '';
-          // 1100xx-1105xx are the widget's own setup (site key, hostname,
-          // browser): a retry cannot fix those. Anything else Turnstile
-          // retries by itself, so a submit waits for it.
-          if (/^110[0-5]/.test(text)) failTurnstile(entry);
-          else entry.errored = true;
+          if (TURNSTILE_RETRYABLE.test(text)) {
+            entry.errored = true;
+            notifyTurnstile(entry, 'error');
+          } else {
+            entry.gaveUp = true;
+            settleTurnstile(entry);
+          }
           if (window.console && console.warn) {
             console.warn('Turnstile spam check error ' + text + ' (see docs/contact-form-setup.md).');
           }
@@ -197,7 +214,9 @@ document.addEventListener('DOMContentLoaded', function () {
           return true;
         },
         'unsupported-callback': function () {
-          failTurnstile(entry);
+          entry.token = '';
+          entry.gaveUp = true;
+          settleTurnstile(entry);
         },
       });
     } catch {
@@ -249,59 +268,105 @@ document.addEventListener('DOMContentLoaded', function () {
     }
   }
 
-  // Resolves with a token, or '' if none arrives in time. `onInteractive`
-  // is called if Cloudflare asks the visitor to tick a box while we wait.
-  function turnstileToken(entry, onInteractive) {
+  // The page cannot tell by itself whether the server wants a token (the
+  // widget can be on the page while the check is switched off). /api/health
+  // says. Resolves true when it does, or when that cannot be learned.
+  function serverWantsToken() {
+    if (!enforcementLookup) {
+      enforcementLookup = fetch('/api/health', { headers: { Accept: 'application/json' }, credentials: 'omit' })
+        .then(function (response) {
+          return response.ok ? response.json() : null;
+        })
+        .then(function (health) {
+          if (!health || typeof health.formVerification !== 'string') {
+            enforcementLookup = null;
+            return true;
+          }
+          return health.formVerification === 'enforcing';
+        })
+        .catch(function () {
+          enforcementLookup = null;
+          return true;
+        });
+    }
+    return enforcementLookup;
+  }
+
+  // Resolves with a token, or '' if none arrives in time. `report` is told
+  // 'tick' when Cloudflare asks the visitor to tick a box while we wait,
+  // and 'checking' when it goes back to working on its own.
+  function turnstileToken(entry, report) {
     return new Promise(function (resolve) {
       if (!entry) {
         resolve('');
         return;
       }
       if (!entry.token) retryTurnstile(entry);
-      if (entry.token || entry.failed) {
+      if (entry.token || entry.failed || entry.gaveUp) {
         resolve(entry.token);
         return;
       }
       loadTurnstile();
       let settled = false;
       let timer = 0;
+      let interactiveDeadline = 0;
       const finish = function () {
         if (settled) return;
         settled = true;
         window.clearTimeout(timer);
-        entry.onInteractive = null;
+        entry.onChange = null;
         resolve(entry.token);
       };
       const waitFor = function (ms) {
         window.clearTimeout(timer);
         timer = window.setTimeout(function () {
           // Turnstile's own retry did not recover in time: stop waiting on
-          // later submits until the widget reports a token again.
-          if (entry.errored && !entry.token) entry.failed = true;
+          // later submits until a token arrives. Not while a box is showing:
+          // then the visitor can still finish it.
+          if (entry.errored && !entry.token && !entry.interactive) entry.gaveUp = true;
           finish();
         }, ms);
       };
       entry.waiters.push(finish);
-      entry.onInteractive = function () {
-        onInteractive();
-        waitFor(TURNSTILE_INTERACTIVE_WAIT_MS);
+      entry.onChange = function (change) {
+        if (settled) return;
+        if (change === 'interactive') {
+          // One deadline for the whole wait, however often the box is shown.
+          if (!interactiveDeadline) interactiveDeadline = Date.now() + TURNSTILE_INTERACTIVE_WAIT_MS;
+          report('tick');
+          waitFor(Math.max(0, interactiveDeadline - Date.now()));
+        } else if (change === 'timeout') {
+          // The box went unticked. Hand the button back with advice.
+          finish();
+        } else {
+          // The visitor ticked the box, or Turnstile is retrying after an
+          // error: it is working on its own again, for the ordinary wait.
+          report('checking');
+          waitFor(TURNSTILE_WAIT_MS);
+        }
       };
-      if (entry.interactive) entry.onInteractive();
+      if (entry.interactive) entry.onChange('interactive');
       else waitFor(TURNSTILE_WAIT_MS);
+      // If the server is not asking for a token there is nothing to wait for.
+      serverWantsToken().then(function (wanted) {
+        if (!wanted) finish();
+      });
     });
   }
 
+  // Starts the widget over. A token is single-use, so this follows every
+  // request that carried one; it also gives a widget that gave up another
+  // try in the background (gaveUp itself is only cleared by a token).
   function resetTurnstile(entry) {
     if (!entry) return;
     entry.token = '';
     if (entry.widgetId === null || !window.turnstile) return;
-    entry.failed = false;
     entry.errored = false;
     entry.interactive = false;
     try {
       window.turnstile.reset(entry.widgetId);
     } catch {
-      entry.failed = true;
+      entry.gaveUp = true;
     }
   }
 
@@ -316,6 +381,9 @@ document.addEventListener('DOMContentLoaded', function () {
     let turnstileEntry = null;
     let submitting = false;
     let restoreFocus = false;
+    // True from a successful send until the visitor types again: a second
+    // Enter landing on the freshly emptied form must not replace "Thanks".
+    let justSent = false;
 
     if (turnstileSlot) {
       turnstileEntry = {
@@ -323,15 +391,20 @@ document.addEventListener('DOMContentLoaded', function () {
         widgetId: null,
         token: '',
         failed: false,
+        gaveUp: false,
         errored: false,
         interactive: false,
-        onInteractive: null,
+        onChange: null,
         waiters: [],
       };
       turnstileEntries.push(turnstileEntry);
       form.addEventListener('focusin', loadTurnstile, { once: true });
       form.addEventListener('pointerdown', loadTurnstile, { once: true, passive: true });
     }
+
+    form.addEventListener('input', function () {
+      justSent = false;
+    });
 
     function setStatus(message, state) {
       if (!status) return;
@@ -358,6 +431,11 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     form.addEventListener('submit', function (event) {
+      if (justSent) {
+        event.preventDefault();
+        return;
+      }
+
       const requiredFields = form.querySelectorAll('[required]');
       let invalidField = null;
       requiredFields.forEach(function (field) {
@@ -386,7 +464,8 @@ document.addEventListener('DOMContentLoaded', function () {
       if (submitting) return;
       submitting = true;
       setBusy(true);
-      const waitingOnCheck = turnstileEntry && !turnstileEntry.token && !turnstileEntry.failed;
+      const waitingOnCheck =
+        turnstileEntry && !turnstileEntry.token && !turnstileEntry.failed && !turnstileEntry.gaveUp;
       setStatus(waitingOnCheck ? 'Running a quick spam check...' : 'Sending...', 'pending');
 
       const action = form.getAttribute('action') || '/api/contact';
@@ -395,13 +474,18 @@ document.addEventListener('DOMContentLoaded', function () {
       let sentToken = '';
       let scriptBlocked = false;
       let widgetFailed = false;
-      turnstileToken(turnstileEntry, function () {
-        setStatus('One more step: please tick the "Verify you are human" box just above the button.', 'pending');
+      turnstileToken(turnstileEntry, function (what) {
+        setStatus(
+          what === 'tick'
+            ? 'One more step: please tick the "Verify you are human" box just above the button.'
+            : 'Running a quick spam check...',
+          'pending'
+        );
       })
         .then(function (token) {
           sentToken = token;
           scriptBlocked = turnstileScriptState === 'failed';
-          widgetFailed = Boolean(turnstileEntry && turnstileEntry.failed);
+          widgetFailed = Boolean(turnstileEntry && (turnstileEntry.failed || turnstileEntry.gaveUp));
           setStatus('Sending...', 'pending');
           const body = new FormData(form);
           // Milliseconds since the page started loading; the server treats
@@ -435,6 +519,7 @@ document.addEventListener('DOMContentLoaded', function () {
           if (result.response.ok && json.ok === true) {
             setStatus(json.message || "Thanks — we'll respond within one business day.", 'success');
             form.reset();
+            justSent = true;
             tteTrack('generate_lead', { formName: form.getAttribute('name') || 'unnamed' });
           } else if (json.code === 'verification-missing' && turnstileEntry && !sentToken) {
             // The server wanted a spam-check token and this page had none to
@@ -471,10 +556,14 @@ document.addEventListener('DOMContentLoaded', function () {
           setStatus('Network error. Please call (616) 334-7159 or email info@toptier-electrical.com.', 'error');
         })
         .then(function () {
-          // A token is single-use: once one has gone out, get a fresh one.
-          // If none went out, a check may still be in progress (or a token
-          // may have just arrived), so it is left alone for the next press.
-          if (sentToken || (turnstileEntry && turnstileEntry.failed)) resetTurnstile(turnstileEntry);
+          // A token is single-use: once one has gone out, get a fresh one,
+          // and give a widget that has given up another try. If no token
+          // went out and the widget is healthy, a check may still be in
+          // progress (or a token may have just arrived), so it is left
+          // alone for the next press.
+          if (sentToken || (turnstileEntry && (turnstileEntry.failed || turnstileEntry.gaveUp))) {
+            resetTurnstile(turnstileEntry);
+          }
           setBusy(false);
           submitting = false;
         });

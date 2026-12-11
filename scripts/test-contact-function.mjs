@@ -15,7 +15,7 @@ import { mock } from 'node:test';
 import { resetFormVerificationCache } from '../functions/_lib/form-verification.ts';
 import { onRequestPost, screenSubmission, validateShape } from '../functions/api/contact.ts';
 import { onRequestGet as healthGet } from '../functions/api/health.ts';
-import { GENUINE, SPAM } from './fixtures/contact-corpus.mjs';
+import { GENUINE, SPAM, SPAM_KNOWN_MISSES } from './fixtures/contact-corpus.mjs';
 
 // The static-asset binding: what the deployed /contact page looks like.
 const page = (html, status = 200) => ({ fetch: async () => new Response(html, { status }) });
@@ -84,6 +84,8 @@ async function submit(
     pairs,
     url = PRODUCTION_URL,
     headers: extraHeaders = {},
+    asBrowser = false,
+    urlencoded = false,
   } = {}
 ) {
   const calls = { resend: [], twilio: [], siteverify: [] };
@@ -115,7 +117,17 @@ async function submit(
   if (accept) headers.set('Accept', accept);
   if (origin) headers.set('Origin', origin);
   headers.set('CF-Connecting-IP', '203.0.113.9');
-  const request = new Request(url, { method: 'POST', headers, body: raw ?? form });
+  let body = raw ?? form;
+  if (asBrowser) {
+    // A browser always states the size of a form post. Node's Request does
+    // not, so build the bytes first and say how many there are.
+    const encoded = urlencoded ? new URLSearchParams(pairs ?? Object.entries(fields)) : form;
+    const probe = new Response(encoded);
+    body = new Uint8Array(await probe.arrayBuffer());
+    headers.set('content-type', probe.headers.get('content-type'));
+    headers.set('content-length', String(body.byteLength));
+  }
+  const request = new Request(url, { method: 'POST', headers, body });
   const pending = [];
   resetFormVerificationCache();
   try {
@@ -173,36 +185,55 @@ test('phone-only landing-page submission is accepted', async () => {
 });
 
 // ---------- origin and host ----------
-test('cross-origin posts are rejected, same-origin and the two site hosts are accepted', async () => {
-  for (const origin of ['https://evil.example', 'https://abc123.toptier-electrical.pages.dev', 'null']) {
+test('cross-origin posts are rejected with a way forward; the site itself and a withheld origin are accepted', async () => {
+  for (const origin of ['https://evil.example', 'https://abc123.toptier-electrical.pages.dev']) {
     const r = await submit(CLEAN, { origin });
     assert.equal(r.status, 403, origin);
+    assert.match(r.json.error, /616\) 334-7159/, origin);
     assert.equal(r.calls.resend.length, 0, origin);
   }
-  for (const origin of ['https://www.toptier-electrical.com', 'https://toptier-electrical.com']) {
+  // "null" is what a privacy setting or sandboxed frame sends in place of the page's origin.
+  for (const origin of ['https://www.toptier-electrical.com', 'https://toptier-electrical.com', 'null']) {
     assert.equal((await submit(CLEAN, { origin })).status, 200, origin);
   }
 });
 
-test('preview and local hosts do not deliver leads unless switched on', async () => {
+test('only the production host delivers leads; every other host refuses unless switched on', async () => {
+  const hosts = [
+    'https://abc123.toptier-electrical.pages.dev',
+    'https://preview.toptier-electrical.pages.dev',
+    'https://abc123.toptier-electrical.pages.dev.',
+    'https://ABC123.Toptier-Electrical.Pages.Dev',
+    'http://localhost:8788',
+    'http://localhost.',
+    'http://127.0.0.2:8788',
+    'http://192.168.1.20:8788',
+    'http://[::1]:8788',
+    'https://toptier-electrical.example',
+  ];
+  for (const host of hosts) {
+    for (const flag of [undefined, '', 'false', '0', 'no']) {
+      const env = { ...BASE_ENV, ALLOW_PREVIEW_SUBMISSIONS: flag };
+      const r = await submit(CLEAN, { env, url: `${host}/api/contact` });
+      assert.equal(r.status, 403, `${host} with flag ${flag}`);
+      assert.match(r.json.error, /preview copy/, host);
+      assert.match(r.json.error, /616\) 334-7159/, host);
+      assert.equal(r.calls.resend.length, 0, host);
+      assert.equal(r.calls.twilio.length, 0, host);
+    }
+  }
+  // The production host, however it is spelled.
   for (const host of [
-    'abc123.toptier-electrical.pages.dev',
-    'preview.toptier-electrical.pages.dev',
-    'localhost:8788',
+    'https://www.toptier-electrical.com',
+    'https://WWW.TOPTIER-ELECTRICAL.COM',
+    'https://www.toptier-electrical.com.',
   ]) {
-    const scheme = host.startsWith('localhost') ? 'http' : 'https';
-    const url = `${scheme}://${host}/api/contact`;
-    const r = await submit(CLEAN, { url, origin: `${scheme}://${host}` });
-    assert.equal(r.status, 403, host);
-    assert.match(r.json.error, /preview copy/, host);
-    assert.match(r.json.error, /616\) 334-7159/, host);
-    assert.equal(r.calls.resend.length, 0, host);
-    assert.equal(r.calls.twilio.length, 0, host);
+    assert.equal((await submit(CLEAN, { url: `${host}/api/contact` })).status, 200, host);
   }
 });
 
 test('a preview host with submissions switched on delivers by email only, tagged', async () => {
-  const env = { ...BASE_ENV, ALLOW_PREVIEW_SUBMISSIONS: '1', SEND_CUSTOMER_CONFIRMATION: '1' };
+  const env = { ...BASE_ENV, ALLOW_PREVIEW_SUBMISSIONS: ' TRUE ', SEND_CUSTOMER_CONFIRMATION: '1' };
   const url = 'https://abc123.toptier-electrical.pages.dev/api/contact';
   const r = await submit(CLEAN, { env, url, origin: 'https://abc123.toptier-electrical.pages.dev' });
   assert.equal(r.status, 200);
@@ -251,8 +282,10 @@ test('missing or invalid required fields return 422 and send nothing', async () 
     { ...CLEAN, email: '', phone: '' },
     { ...CLEAN, email: 'not-an-email' },
     { ...CLEAN, email: 'jane@example' },
+    { ...CLEAN, email: 'jane@example..com' },
+    { ...CLEAN, email: 'jane@example.com, bob@example.com' },
     { ...CLEAN, email: 'Jane Doe <jane@example.com>' },
-    { ...CLEAN, email: `${'a'.repeat(250)}@example.com` },
+    { ...CLEAN, email: `${'a'.repeat(243)}@example.com` },
     { form_name: 'Contact form', name: 'Jane', email: 'jane@example.com' },
   ];
   for (const fields of cases) {
@@ -263,15 +296,28 @@ test('missing or invalid required fields return 422 and send nothing', async () 
   }
 });
 
-test('ordinary email addresses are accepted', async () => {
-  for (const email of ['jane.doe+quotes@example.com', 'JANE@EXAMPLE.CO.UK', "o'brien@sub.example.org"]) {
-    assert.equal((await submit({ ...CLEAN, email })).status, 200, email);
+test('ordinary email addresses are accepted, and the stray characters people paste around one are ignored', async () => {
+  const zeroWidth = String.fromCharCode(0x200b);
+  const accepted = [
+    ['jane.doe+quotes@example.com', 'jane.doe+quotes@example.com'],
+    ['JANE@EXAMPLE.CO.UK', 'JANE@EXAMPLE.CO.UK'],
+    ["o'brien@sub.example.org", "o'brien@sub.example.org"],
+    ['jane@www.example.com', 'jane@www.example.com'],
+    [`${'a'.repeat(242)}@example.com`, `${'a'.repeat(242)}@example.com`],
+    ['jane@example.com.', 'jane@example.com'],
+    ['jane@example.com,', 'jane@example.com'],
+    ['mailto:jane@example.com', 'jane@example.com'],
+    [`jane@exam${zeroWidth}ple.com `, 'jane@example.com'],
+  ];
+  for (const [typed, used] of accepted) {
+    const r = await submit({ ...CLEAN, email: typed });
+    assert.equal(r.status, 200, typed);
+    assert.equal(delivered(r).reply_to, used, typed);
   }
 });
 
 // ---------- shape validation (visible, correctable errors) ----------
 test('malformed fields are rejected with a visible error', async () => {
-  const lineSeparator = String.fromCharCode(0x2028);
   const cases = [
     ['URL in name', { ...CLEAN, name: 'Visit https://spam.example now' }],
     ['www in phone', { ...CLEAN, phone: 'www.spam.example' }],
@@ -280,7 +326,6 @@ test('malformed fields are rejected with a visible error', async () => {
     ['name too long', { ...CLEAN, name: 'x'.repeat(81) }],
     ['line break in phone', { ...CLEAN, phone: '616-555-0100\nBcc: victim@example.com' }],
     ['line break in name', { ...CLEAN, name: 'Jane\r\nSubject: hi' }],
-    ['unicode line separator in name', { ...CLEAN, name: `Jane${lineSeparator}Phone: 900-555-0199` }],
     ['oversized single-line field', { ...CLEAN, city: 'a'.repeat(201) }],
     ['message too long', { ...CLEAN, message: 'word '.repeat(1001) }],
     ['HTML link in message', { ...CLEAN, message: 'Great site <a href="https://spam.example">click</a>' }],
@@ -293,6 +338,27 @@ test('malformed fields are rejected with a visible error', async () => {
     assert.equal(r.calls.resend.length, 0, label);
     assert.ok(r.json.error.length > 10, label);
   }
+});
+
+test('invisible characters a paste can carry are tidied away, never a reason to refuse', async () => {
+  const char = (code) => String.fromCharCode(code);
+  // tab, vertical tab (Word's soft line break), next-line, line separator,
+  // paragraph separator, delete, non-breaking space, right-to-left mark
+  for (const code of [0x09, 0x0b, 0x85, 0x2028, 0x2029, 0x7f, 0xa0, 0x200f]) {
+    const r = await submit({ ...CLEAN, name: `Jane${char(code)}Doe`, city: `Holland${char(code)}MI` });
+    assert.equal(r.status, 200, `U+${code.toString(16)}`);
+    assert.equal(r.calls.twilio.length, 1, `U+${code.toString(16)}`);
+    assert.doesNotMatch(delivered(r).subject, /[\n\r]/);
+    assert.equal(delivered(r).subject.split('\n').length, 1);
+  }
+  // None of them can start a new line in the text alert or the subject.
+  const forged = await submit({ ...CLEAN, name: `Jane${char(0x2028)}Phone: 900-555-0199` });
+  assert.equal(forged.status, 200);
+  assert.equal(delivered(forged).subject, '[Possible spam] Contact form from Jane Phone: 900-555-0199');
+  assert.equal(forged.calls.twilio.length, 0);
+  // In a message a line separator is just a line break.
+  const message = await submit({ ...CLEAN, message: `Line one${char(0x2028)}Line two${char(0x0b)}still two` });
+  assert.match(delivered(message).text, /Message: Line one\n {4}Line twostill two/);
 });
 
 test('the markup errors name what to remove', async () => {
@@ -328,19 +394,29 @@ test('message length is counted the way the visitor sees it (\\r\\n is one line 
 
 test('oversized input is refused before any pattern runs on it', async () => {
   const started = Date.now();
-  const email = await submit({ ...CLEAN, email: `a@${'.'.repeat(100_000)}@` });
-  const city = await submit({ ...CLEAN, city: `<${' '.repeat(100_000)}x` });
-  const secondMessage = await submit(
-    {},
-    { pairs: [...Object.entries(CLEAN), ['message', `<${' '.repeat(100_000)}x`]] }
-  );
-  assert.equal(email.status, 422);
-  assert.equal(city.status, 422);
+  const longEmail = await submit({ ...CLEAN, email: `a@${'.'.repeat(20_000)}@` });
+  const longCity = await submit({ ...CLEAN, city: `<${' '.repeat(20_000)}x` });
+  const secondMessage = await submit({}, { pairs: [...Object.entries(CLEAN), ['message', `<${' '.repeat(20_000)}x`]] });
+  assert.equal(longEmail.status, 422);
+  assert.equal(longCity.status, 422);
   assert.equal(secondMessage.status, 422, 'every message entry counts toward the length limit');
   assert.ok(Date.now() - started < 1500, `took ${Date.now() - started} ms`);
+});
+
+test('a body larger than any real form is refused, whatever its Content-Length says', async () => {
+  const big = { ...CLEAN, message: 'x'.repeat(150_000) };
   const declared = await submit(CLEAN, { headers: { 'content-length': '250000' } });
   assert.equal(declared.status, 413);
-  assert.equal(declared.calls.resend.length, 0);
+  const honest = await submit(big, { asBrowser: true });
+  assert.equal(honest.status, 413);
+  const unstated = await submit(big);
+  assert.equal(unstated.status, 413, 'no Content-Length header');
+  const understated = await submit(big, { headers: { 'content-length': '900' } });
+  assert.ok([400, 413].includes(understated.status), `understated length answered ${understated.status}`);
+  for (const r of [declared, honest, unstated, understated]) assert.equal(r.calls.resend.length, 0);
+  // The largest message a visitor can legitimately send fits comfortably.
+  const longest = await submit({ ...CLEAN, message: '电'.repeat(5000) }, { asBrowser: true, urlencoded: true });
+  assert.equal(longest.status, 200);
 });
 
 test('unknown form_name falls back so it cannot shape the subject or SMS', async () => {
@@ -349,21 +425,110 @@ test('unknown form_name falls back so it cannot shape the subject or SMS', async
   assert.match(r.calls.twilio[0].Body, /^New contact form: Jane Doe/);
 });
 
-test("every form's hidden form_name is on the accepted list, and /contact keeps the widget", async () => {
+// The lead forms as written in src/pages: every page with a form that posts
+// to /api/contact, with each field's name, kind and fixed values.
+function readForms() {
   const pagesDir = join(import.meta.dirname, '..', 'src', 'pages');
-  const names = [];
+  const decode = (text) =>
+    text
+      .replace(/&amp;/g, '&')
+      .replace(/&mdash;/g, '—')
+      .replace(/\s+/g, ' ')
+      .trim();
+  const attribute = (tag, name) => (tag.match(new RegExp(`\\b${name}="([^"]*)"`)) || [])[1];
+  const forms = [];
   for (const file of readdirSync(pagesDir).filter((f) => f.endsWith('.astro'))) {
     const source = readFileSync(join(pagesDir, file), 'utf8');
-    for (const match of source.matchAll(/name="form_name"\s+value="([^"]+)"/g)) names.push([file, match[1]]);
+    for (const match of source.matchAll(/<form\b[^>]*action="\/api\/contact"[\s\S]*?<\/form>/g)) {
+      const html = match[0];
+      const fields = new Map();
+      const add = (name, kind, value) => {
+        if (!fields.has(name)) fields.set(name, { kind, values: [] });
+        if (value !== undefined) fields.get(name).values.push(decode(value));
+      };
+      for (const tag of html.matchAll(/<input\b[^>]*>/g)) {
+        const name = attribute(tag[0], 'name');
+        if (name) add(name, attribute(tag[0], 'type') || 'text', attribute(tag[0], 'value'));
+      }
+      for (const tag of html.matchAll(/<textarea\b[^>]*>/g)) add(attribute(tag[0], 'name'), 'textarea');
+      for (const select of html.matchAll(/<select\b([^>]*)>([\s\S]*?)<\/select>/g)) {
+        const name = attribute(select[1], 'name');
+        for (const option of select[2].matchAll(/<option\b([^>]*)>([\s\S]*?)<\/option>/g)) {
+          add(name, 'select', attribute(option[1], 'value') ?? option[2]);
+        }
+      }
+      forms.push({ file, fields, hasWidget: /<TurnstileWidget\b/.test(html) });
+    }
   }
-  assert.ok(names.length >= 4, `expected at least four forms, found ${names.length}`);
-  for (const [file, formName] of names) {
+  return forms;
+}
+
+test("every form's hidden form_name is on the accepted list, and every form carries the widget", async () => {
+  const forms = readForms();
+  assert.ok(forms.length >= 4, `expected at least four forms, found ${forms.length}`);
+  for (const { file, fields, hasWidget } of forms) {
+    const formName = fields.get('form_name').values[0];
     const r = await submit({ ...CLEAN, form_name: formName });
     assert.equal(delivered(r).subject, `${formName} from Jane Doe`, `${file} sends an unrecognized form_name`);
+    // functions/_lib/form-verification.ts reads the deployed /contact page to
+    // learn whether the widget was built and enforces for every form on the
+    // strength of it. A form without the widget would then be refused every
+    // time, so all of them must have it.
+    assert.ok(hasWidget, `${file}: the form posts to /api/contact but has no <TurnstileWidget>`);
   }
-  // functions/_lib/form-verification.ts reads the deployed /contact page to
-  // learn whether the widget was built; that only works while it is there.
-  assert.match(readFileSync(join(pagesDir, 'contact.astro'), 'utf8'), /<TurnstileWidget\b/);
+  assert.ok(forms.some(({ file }) => file === 'contact.astro'));
+});
+
+test('every value each real form can send is delivered clean, exactly as a browser posts it', async () => {
+  const sample = {
+    text: 'Jane Doe',
+    email: 'jane@example.com',
+    tel: '(616) 555-0100',
+    date: '2026-12-15',
+    time: '14:30',
+  };
+  const byName = { zip: '49010', city: 'Jamestown Twp. (Hudsonville)', _gotcha: '' };
+  let posted = 0;
+  for (const { file, fields } of readForms()) {
+    // One submission per option of every select and radio group.
+    const choices = [...fields].filter(([, field]) => field.kind === 'select' || field.kind === 'radio');
+    const rounds = Math.max(1, ...choices.map(([, field]) => field.values.length));
+    for (let round = 0; round < rounds; round++) {
+      const pairs = [];
+      for (const [name, field] of fields) {
+        if (field.kind === 'hidden') pairs.push([name, field.values[0]]);
+        else if (field.kind === 'select' || field.kind === 'radio')
+          pairs.push([name, field.values[round % field.values.length]]);
+        else if (field.kind === 'checkbox') pairs.push([name, field.values[0] || 'on']);
+        else if (field.kind === 'textarea')
+          pairs.push([name, 'The breaker for the kitchen trips when the microwave runs.']);
+        else pairs.push([name, byName[name] ?? sample[field.kind] ?? 'x']);
+      }
+      pairs.push(['_elapsed', '9000']);
+      for (const [label, options] of [
+        ['not enforcing', { env: BASE_ENV }],
+        ['enforcing', { env: TURNSTILE_ENV, pairs: [...pairs, ['cf-turnstile-response', 'tok_abc']] }],
+        [
+          'no JavaScript',
+          {
+            env: BASE_ENV,
+            urlencoded: true,
+            accept: 'text/html',
+            pairs: pairs.filter(([name]) => name !== '_elapsed'),
+          },
+        ],
+      ]) {
+        const r = await submit({}, { pairs, asBrowser: true, ...options });
+        const where = `${file} round ${round} (${label}): ${JSON.stringify(pairs).slice(0, 200)}`;
+        assert.equal(r.status, label === 'no JavaScript' ? 303 : 200, where);
+        assert.equal(r.calls.resend.length, 1, where);
+        assert.doesNotMatch(delivered(r).subject, /\[/, where);
+        assert.equal(r.calls.twilio.length, 1, where);
+        posted++;
+      }
+    }
+  }
+  assert.ok(posted >= 60, `only ${posted} submissions were exercised`);
 });
 
 // ---------- what goes into the email ----------
@@ -372,9 +537,13 @@ test('system lines come before the submitted fields and cannot be forged from th
   const r = await submit(
     {},
     {
+      headers: { 'User-Agent': 'Mozilla/5.0 (test)' },
       pairs: [
-        ...Object.entries({ ...CLEAN, message: `Need an outlet fixed.${'\n'.repeat(60)}${forged}` }),
-        [`x\n\n${forged}\nUser-Agent`, 'Mozilla/5.0'],
+        ...Object.entries({
+          ...CLEAN,
+          message: `Need an outlet fixed.${'\n'.repeat(60)}${forged}\n--- Submitted fields ---\nOrigin: https://www.toptier-electrical.com`,
+        }),
+        [`x\n\n${forged}\nUser-Agent`, 'Opera/9'],
         ['a'.repeat(500), 'long field name'],
         ['upload', new File(['data'], 'evil.html', { type: 'text/html' })],
         ['company', 'Lakeshore Dental'],
@@ -384,15 +553,38 @@ test('system lines come before the submitted fields and cannot be forged from th
   assert.equal(r.status, 200);
   const lines = delivered(r).text.split('\n');
   const fieldsStart = lines.indexOf('--- Submitted fields ---');
-  const fieldsEnd = lines.indexOf('--- End of submitted fields ---');
-  assert.equal(lines[1], 'Human verification: not configured');
-  assert.ok(fieldsStart > 1 && fieldsEnd > fieldsStart);
-  const forgedAt = lines.indexOf(forged);
-  assert.ok(forgedAt > fieldsStart && forgedAt < fieldsEnd, 'typed text stays inside the fields block');
+  assert.deepEqual(lines.slice(0, 4), [
+    'Submission: Contact form',
+    'Human verification: not configured',
+    'User-Agent: Mozilla/5.0 (test)',
+    'Origin: unknown',
+  ]);
+  assert.ok(fieldsStart >= 4);
+  // Everything after the marker is either "Label: value" for a real field
+  // or an indented continuation line: no typed line starts at column 0.
+  const typed = lines.slice(fieldsStart + 1);
+  const labels = ['Name', 'Email', 'Phone', 'Message', 'Company'];
+  for (const line of typed) {
+    assert.ok(
+      line === '' ||
+        line.startsWith('    ') ||
+        labels.some((label) => line.startsWith(`${label}: `)) ||
+        /^\(\d+ unexpected/.test(line),
+      `a typed line reached column 0: ${JSON.stringify(line)}`
+    );
+  }
+  assert.ok(typed.includes(`    ${forged}`), 'the forged line is kept, indented, inside the message');
   assert.ok(lines.length < 40, 'runs of blank lines are collapsed');
   assert.ok(lines.includes('Company: Lakeshore Dental'));
   assert.ok(lines.includes('(3 unexpected fields left out)'));
-  assert.doesNotMatch(delivered(r).text, /long field name|evil\.html|Mozilla\/5\.0\n.*Mozilla/s);
+  assert.doesNotMatch(delivered(r).text, /long field name|evil\.html|Opera\/9/);
+});
+
+test('the spam notice sits above the submitted fields too', async () => {
+  const r = await submit({ ...CLEAN, message: 'We offer SEO services and link building for contractors.' });
+  const lines = delivered(r).text.split('\n');
+  const notice = lines.findIndex((line) => line.startsWith('FLAGGED AS POSSIBLE SPAM'));
+  assert.ok(notice > 0 && notice < lines.indexOf('--- Submitted fields ---'));
 });
 
 test('an implausible number of fields is refused', async () => {
@@ -405,6 +597,8 @@ test('Turnstile: missing token is rejected before any network call', async () =>
   const r = await submit(CLEAN, { env: TURNSTILE_ENV });
   assert.equal(r.status, 403);
   assert.match(r.json.error, /refresh the page/);
+  // public/script.js keys its own advice on this label.
+  assert.equal(r.json.code, 'verification-missing');
   assert.equal(r.calls.siteverify.length, 0);
   assert.equal(r.calls.resend.length, 0);
 });
@@ -443,6 +637,7 @@ test('Turnstile: rejected token returns a retry message and sends nothing', asyn
   for (const codes of answers) {
     const r = await verified(CLEAN, { siteverify: [{ success: false, 'error-codes': codes }] });
     assert.equal(r.status, 403, codes.join());
+    assert.equal(r.json.code, 'verification-rejected', codes.join());
     assert.match(r.json.error, /try again/i, codes.join());
     assert.equal(r.calls.resend.length, 0, codes.join());
     assert.equal(r.calls.siteverify.length, 1, `${codes.join()} must not be retried`);
@@ -468,13 +663,15 @@ test('Turnstile: a wrong secret must not cost the lead (email only, flagged unve
 });
 
 test('Turnstile: an unreachable siteverify is retried once, then delivered unverified with the text alert', async () => {
-  const r = await verified(CLEAN, { siteverify: [new Error('network down'), new Error('network down')] });
+  const env = { ...TURNSTILE_ENV, SEND_CUSTOMER_CONFIRMATION: '1' };
+  const r = await verified(CLEAN, { env, siteverify: [new Error('network down'), new Error('network down')] });
   assert.equal(r.status, 200);
   assert.equal(r.calls.siteverify.length, 2);
   assert.equal(r.calls.siteverify[0].idempotency_key, r.calls.siteverify[1].idempotency_key);
   assert.equal(delivered(r).subject, '[Unverified] Contact form from Jane Doe');
   assert.match(delivered(r).text, /Cloudflare Turnstile did not answer; delivered anyway/);
   assert.equal(r.calls.twilio.length, 1, 'a Cloudflare outage must not silence real leads');
+  assert.equal(r.calls.resend.length, 1, 'but nobody Cloudflare has not vouched for gets the auto-reply');
 });
 
 test('Turnstile: Cloudflare errors that are not a verdict on the token never reject the lead', async () => {
@@ -600,6 +797,48 @@ test('Turnstile: an unreadable deployed page never turns into rejections', async
   }
 });
 
+test('Turnstile: a deployed page that never answers is given up on, and the lead is delivered', async () => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    const hung = { fetch: () => new Promise(() => {}) };
+    const run = submit(CLEAN, { env: { ...BASE_ENV, TURNSTILE_SECRET_KEY: 'secret', ASSETS: hung } });
+    let settled = false;
+    run.then(
+      () => (settled = true),
+      () => (settled = true)
+    );
+    for (let i = 0; i < 20 && !settled; i++) {
+      await new Promise((resolve) => setImmediate(resolve));
+      mock.timers.tick(2000);
+    }
+    assert.ok(settled, 'the submission must not hang on the page read');
+    const r = await run;
+    assert.equal(r.status, 200);
+    assert.equal(r.calls.resend.length, 1);
+    assert.ok(r.logs.some((line) => line.includes('timed out')));
+  } finally {
+    mock.timers.reset();
+  }
+});
+
+test('Turnstile: a Cloudflare test key paired with a real one is never enforced', async () => {
+  const TEST_SITE_KEY = '1x00000000000000000000AA';
+  const TEST_SECRET = '1x0000000000000000000000000000000AA';
+  const withKey = (key) => page(`<form><div data-turnstile-sitekey="${key}"></div></form>`);
+  // A test site key left in a production build, with the real secret: no
+  // token from that widget would ever verify.
+  const mixed = await submit(CLEAN, {
+    env: { ...BASE_ENV, TURNSTILE_SECRET_KEY: 'secret', ASSETS: withKey(TEST_SITE_KEY) },
+  });
+  assert.equal(mixed.status, 200);
+  assert.equal(mixed.calls.siteverify.length, 0);
+  assert.match(delivered(mixed).text, /NOT RUNNING — one Turnstile key is a Cloudflare test key/);
+  assert.ok(mixed.logs.some((line) => line.includes('verification is OFF (test-key-mismatch)')));
+  // The matching test pair (local testing) does enforce.
+  const pair = { ...BASE_ENV, TURNSTILE_SECRET_KEY: TEST_SECRET, ASSETS: withKey(TEST_SITE_KEY) };
+  assert.equal((await submit(CLEAN, { env: pair })).status, 403);
+});
+
 test('Turnstile: the widget without a secret does not enforce', async () => {
   const r = await submit({ ...CLEAN, ...TOKEN }, { env: { ...BASE_ENV, ASSETS: PAGE_WITH_WIDGET } });
   assert.equal(r.status, 200);
@@ -651,8 +890,6 @@ test('sales pitches are flagged and delivered without a text alert', async () =>
     ['link shortener', 'Check this out https://bit.ly/3xYz for your business'],
     ['link shortener without https', 'Check this out bit.ly/3xYz for your business'],
     ['chat handle without https', 'Message me on t.me/growthguy or wa.me/15551234567'],
-    ['scheduling link', 'Grab a time on my calendar: https://calendly.com/someone/15min'],
-    ['scheduling link without https', 'Grab a time: calendly.com/someone/15min'],
     ['shortener behind a username', 'Check https://user@bit.ly/3xYz'],
     ['link dump', 'See https://a.example https://b.example https://c.example https://d.example https://e.example'],
     ['casino spam', 'Best online casino with free spins and a casino bonus for new players.'],
@@ -664,7 +901,7 @@ test('sales pitches are flagged and delivered without a text alert', async () =>
 
 test('a single weak signal is not enough, a second one is', () => {
   // Two vendor-voice phrases: 2 points. A link makes it 3.
-  const twoWeak = 'We specialize in knob and tube and our team of experts did the house next door.';
+  const twoWeak = 'We specialize in old houses and our team of experts rewired the one next door.';
   assert.equal(screen(twoWeak).quarantined, false);
   assert.equal(screen(`${twoWeak} https://example.com/photos`).quarantined, true);
   // Any number of "customer or vendor" phrases count once.
@@ -691,9 +928,89 @@ test('describing your own trade is not a pitch unless something is offered', () 
     false
   );
   assert.equal(
-    screen("I'm a web developer and I can fix the errors on your website for a small fee.").quarantined,
+    screen("I'm a web developer. Your site says you do EV chargers - do you install the Wallbox Pulsar?").quarantined,
+    false
+  );
+  assert.equal(
+    screen(
+      "I'm a web developer and I noticed some errors on your website that are hurting your rankings. I can fix them for a small fee."
+    ).quarantined,
     true
   );
+});
+
+test('a sales approach is recognised by its shape, not only by stock phrases', () => {
+  // Two selling cues and nothing about electrical work.
+  assert.equal(
+    screen(
+      "Hi there, I'm a designer and I rebuilt your homepage as a concept - no cost, no catch. Mind if I send over the link?"
+    ).quarantined,
+    true
+  );
+  assert.equal(
+    screen('Hi, we create short promo videos for businesses, starting at $199. Can I send one over?').quarantined,
+    true
+  );
+  // The same cues inside a real request need a second signal.
+  const customer =
+    'We work with a lot of rental owners and your business came recommended. Need a bid on a 200A panel upgrade.';
+  assert.equal(screen(customer).quarantined, false);
+  // One cue in a message about electrical work scores nothing at all.
+  assert.equal(screen('Your website says you serve Holland. Can you quote a generator hookup?').score, 0);
+  // A message with no selling cue is never touched by this rule, on topic or not.
+  assert.equal(screen('call me').score, 0);
+  assert.equal(screen('Are you hiring apprentices? I just finished the program at GRCC.').score, 0);
+});
+
+test('scheduling and link-in-bio links are a weak signal; shorteners are a strong one', () => {
+  const signature =
+    'Buyer closing 12/30 wants a quote for a panel swap and EV charger.\n\nKristin\nwww.lakeshorerealty.example\nSchedule a showing: https://calendly.com/kristin';
+  assert.equal(screen(signature).quarantined, false);
+  assert.equal(screen('Site walk times are on calendly.com/jim-gc/site-walk for the Riley St job.').quarantined, false);
+  assert.equal(screen('Escríbeme por wa.me/16165550177 para la cotización del panel.').quarantined, false);
+  assert.equal(
+    screen(
+      'Do you need more leads? We provide exclusive leads for electricians in Michigan. Book here: https://calendly.com/leadpro/intro'
+    ).quarantined,
+    true
+  );
+  assert.equal(
+    screen('Our listing is rentcafe.com/t.me/unit-4 and the outlets in unit 4 are dead.').quarantined,
+    false
+  );
+});
+
+test('the name field: a label is a flag, a phone number alone is not', async () => {
+  const landing = {
+    form_name: 'Fast Estimate Request',
+    phone: '6165550199',
+    zip: '49010',
+    service: 'Panel / Service Upgrade',
+    _elapsed: '9000',
+  };
+  const clean = [
+    'Bob & Sue Jansen (616) 555-0100',
+    'Jane Doe (cell 6165550100)',
+    'Dr. Smith: Lakeshore Dental',
+    'Attn: Maintenance Dept',
+    'RE: 412 Pine St',
+    'John Smith, 12345 Riley St, Holland 49424',
+    'Jane 3:16 Ministries',
+    'Mon-Fri 8:00-5:00 Bob',
+    'John Smith 49423',
+    'Store #0412 Manager',
+  ];
+  for (const name of clean) {
+    assertClean(await verified({ ...landing, name }), `verified: ${name}`);
+  }
+  // A ZIP or house number in the name adds nothing, even with a link and no token.
+  assertClean(
+    await submit({ ...CLEAN, name: 'John Smith 49423', message: 'Fixture we want hung: https://www.lowes.com/pd/123' }),
+    'ZIP in the name plus a product link'
+  );
+  for (const name of ['Bob Phone: 900-555-0199 URGENT', 'Jane Email: x@spam.example', 'Al Service: SEO']) {
+    assertQuarantined(await submit({ ...landing, name }), name);
+  }
 });
 
 test('threat templates are flagged with a do-not-click caution', async () => {
@@ -712,13 +1029,19 @@ test('degenerate and non-Latin content is flagged', async () => {
     'cyrillic'
   );
   assertQuarantined(await flagged('Grеat оffer fоr yоur businеss tоday'), 'mixed-script words');
+  assertQuarantined(
+    await flagged('Hello, предлагаем продвижение сайта и рассылки, contact us today please'),
+    'half the letters are Cyrillic'
+  );
+  assertClean(
+    await flagged(
+      'Mi-young here. 전기 패널에서 소리가 납니다. The panel is making a buzzing noise, please come soon. Thank you.'
+    ),
+    'a short phrase in another script inside an English request'
+  );
   assertClean(
     await flagged('ilovemyelectricianbuttheyretired@example.com'),
     'a bare email address is not a random token'
-  );
-  assertQuarantined(
-    await submit({ ...CLEAN, name: 'Bob Phone: 900-555-0199 URGENT call back' }),
-    'name dressed up as an SMS line'
   );
 });
 
@@ -729,6 +1052,10 @@ test('timing signal: weighed by whether a token vouches for the browser', async 
   const noSignal = { ...CLEAN };
   delete noSignal._elapsed;
   assertClean(await submit(noSignal), 'missing timing alone is not enough to flag');
+  assertClean(
+    await submit({ ...noSignal, message: 'Can you install this charger? https://www.tesla.com/shop/wall-connector' }),
+    'no page script and one product link is still a customer'
+  );
   // One 2-point phrase: the missing timing field tips it only when no
   // token vouches for the browser.
   const onePhrase = { ...noSignal, message: 'Do you also do page speed work? Kidding. Need a 240V outlet for a kiln.' };
@@ -763,6 +1090,8 @@ test('the auto-reply repeats nothing the sender typed except a plain first name'
   assert.deepEqual(reply.to, ['victim@thirdparty.example']);
   assert.match(reply.text, /^Hi there,/);
   assert.doesNotMatch(reply.text, /evil|prize/);
+  const dotted = await submit({ ...CLEAN, name: 'evil.example Doe' }, { env });
+  assert.match(dotted.calls.resend[1].text, /^Hi there,/);
   const named = await submit({ ...CLEAN, name: "Séan O'Brien" }, { env });
   assert.match(named.calls.resend[1].text, /^Hi Séan,/);
 });
@@ -789,11 +1118,20 @@ test('a pitch outside the message box is still screened', async () => {
       name: 'SEO services and link building for you',
       service: 'Fast Estimate — Other / Not Sure',
     }),
-    'pitch in the name field'
+    'pitch in the name field of a form with no message box'
   );
   assertQuarantined(
     await submit({ ...landing, name: 'Alex Kim', service: 'SEO services and link building, guaranteed results' }),
     'pitch in the service field'
+  );
+  assertQuarantined(
+    await submit({
+      ...landing,
+      name: 'Alex Kim',
+      service: 'Panel Upgrade',
+      phone: 'SEO services and link building, call 900-555-0199',
+    }),
+    'pitch in the phone field'
   );
   assertQuarantined(
     await submit({ ...CLEAN, company: 'Lead generation and web design services' }),
@@ -807,6 +1145,18 @@ test('a pitch outside the message box is still screened', async () => {
     await submit({ ...CLEAN, notes: 'We offer SEO services and link building.' }),
     'pitch in notes next to a clean message'
   );
+});
+
+test('a business name is not read as a pitch when there is a message to read instead', async () => {
+  for (const name of [
+    'Smith Digital Marketing & Web Design Services',
+    'Holland Web Hosting LLC',
+    'Kelly @ Lakeshore Digital Marketing',
+  ]) {
+    const message =
+      'Two outlets in our front office are dead. Here is the fixture we want added: https://www.homedepot.com/p/123';
+    assertClean(await submit({ ...CLEAN, name, message }), name);
+  }
 });
 
 test('"Seo" as a surname is not treated as a pitch', async () => {
@@ -849,6 +1199,8 @@ test('genuine customer messages are never flagged', async () => {
 
 // Rows of the genuine corpus that are knowingly flagged (still delivered,
 // just without the text alert), with the reason each is accepted.
+// Rows of the genuine corpus that are knowingly flagged (still delivered,
+// just without the text alert), with the reason each is accepted.
 const GENUINE_KNOWN_FLAGGED = [
   // A customer-shortened bit.ly link is indistinguishable from the pitch
   // pattern it guards against; shorteners are rare from customers.
@@ -856,7 +1208,7 @@ const GENUINE_KNOWN_FLAGGED = [
 ];
 
 test('genuine-customer corpus: none rejected, none flagged beyond the documented exceptions', async () => {
-  assert.ok(GENUINE.length >= 200);
+  assert.ok(GENUINE.length >= 370);
   const flaggedRows = [];
   for (const [category, name, message] of GENUINE) {
     const withScript = await submit({ ...CLEAN, name, message });
@@ -877,16 +1229,16 @@ test('genuine-customer corpus: none rejected, none flagged beyond the documented
   assert.ok(flaggedRows.length <= 2, `known exceptions grew: ${flaggedRows.length}`);
 });
 
-// Pitches from the spam set that knowingly get through unflagged when they
-// arrive from a real browser: each is a single human-written sentence with
-// nothing but ordinary words to go on, and loosening the rules to catch them
-// flags real customers (see the corpus above).
-const SPAM_KNOWN_MISSES = [];
-
-test('spam corpus: every pitch is flagged apart from the documented misses', () => {
-  assert.ok(SPAM.length >= 40);
+test('spam corpus: what the wording screen catches and what it cannot is exactly as recorded', () => {
+  assert.ok(SPAM.length >= 70);
   const missed = SPAM.filter((message) => !screen(message).quarantined);
+  // A new miss is a regression. A pitch that is now caught should come off
+  // the list. Either way the record stays honest.
   assert.deepEqual(missed, SPAM_KNOWN_MISSES);
+  // Every pitch the phrase lists were written from is still caught, bar the
+  // bare scheduling link that is deliberately left to other signals.
+  const original = SPAM.slice(0, 41).filter((message) => !screen(message).quarantined);
+  assert.deepEqual(original, ['Grab a time on my calendar: https://calendly.com/someone/15min']);
 });
 
 test('phrase matching survives zero-width characters and earlier partial matches', () => {
@@ -972,7 +1324,14 @@ test('missing Resend key returns a call-us error', async () => {
 
 test('a failed email is never reported to the visitor as sent', async () => {
   const failures = [
-    ['Resend rejects it', [{ http: 422, body: '{"message":"invalid from"}' }]],
+    [
+      'Resend rejects it twice',
+      [
+        { http: 422, body: '{"message":"invalid from"}' },
+        { http: 422, body: '{"message":"invalid from"}' },
+      ],
+    ],
+    ['Resend refuses the key', [{ http: 403, body: '{"message":"not authorized"}' }]],
     ['Resend is down', [{ http: 500, body: 'oops' }]],
     ['the request fails', [new Error('network down')]],
   ];
@@ -986,6 +1345,23 @@ test('a failed email is never reported to the visitor as sent', async () => {
     assert.equal(html.status, 502, label);
     assert.equal(html.headers.get('location'), null, `${label}: must not redirect to /thank-you`);
   }
+});
+
+test('an address the mail service will not take as Reply-To does not cost the lead', async () => {
+  const r = await submit(
+    { ...CLEAN, email: 'jane@exa_mple.com' },
+    { resend: [{ http: 422, body: '{"message":"Invalid `reply_to` field"}' }] }
+  );
+  assert.equal(r.status, 200);
+  assert.equal(r.calls.resend.length, 2);
+  assert.equal(r.calls.resend[0].reply_to, 'jane@exa_mple.com');
+  assert.equal(r.calls.resend[1].reply_to, undefined);
+  assert.match(r.calls.resend[1].text, /^Reply-To was left off/);
+  assert.match(r.calls.resend[1].text, /Email: jane@exa_mple\.com/);
+  assert.equal(r.calls.twilio.length, 1);
+  // Only for a request the service calls invalid, and only once.
+  const phoneOnly = { ...CLEAN, email: '' };
+  assert.equal((await submit(phoneOnly, { resend: [{ http: 422, body: '{}' }] })).calls.resend.length, 1);
 });
 
 // ---------- /api/health ----------
@@ -1009,6 +1385,14 @@ test('health endpoint reports whether verification is really in force, without e
   assert.equal(await state({ ...SECRET, ASSETS: PAGE_WITH_WIDGET }), 'enforcing');
   assert.equal(await state({ ...SECRET, ASSETS: page("<div data-turnstile-sitekey='0x4AAAAAAAtest'>") }), 'enforcing');
   assert.equal(await state({ ...SECRET, ASSETS: page('<div data-turnstile-sitekey=0x4AAAAAAAtest>') }), 'enforcing');
+  assert.equal(
+    await state({ ...SECRET, ASSETS: page('<div data-turnstile-sitekey="2x00000000000000000000AB">') }),
+    'test-key-mismatch'
+  );
+  assert.equal(
+    await state({ TURNSTILE_SECRET_KEY: '1x0000000000000000000000000000000AA', ASSETS: PAGE_WITH_WIDGET }),
+    'test-key-mismatch'
+  );
 });
 
 test('the deployed page is read once per isolate when it can be read, and retried when it cannot', async () => {

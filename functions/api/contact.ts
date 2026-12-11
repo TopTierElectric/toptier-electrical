@@ -42,6 +42,10 @@ const OWNER_BUSINESS_NAME = 'Top Tier Electrical';
 // same-origin post (the normal case, including preview deployments posting
 // to themselves) is always accepted.
 const ALLOWED_ORIGINS = new Set(['https://toptier-electrical.com', 'https://www.toptier-electrical.com']);
+// The one host customers use. Every other host this code can be reached on
+// (a preview deployment, a local copy, an unusual spelling of either) is
+// treated as a preview; see the top of the handler.
+const PRODUCTION_HOSTS = new Set(['www.toptier-electrical.com']);
 
 // form_name feeds the email subject and the SMS body, so only labels the
 // site's own forms send are accepted; anything else falls back.
@@ -86,9 +90,12 @@ const MESSAGE_FIELDS = new Set(['message', 'notes']);
 // Field names the site's forms use are short identifiers. Anything else is
 // left out of the email, so a crafted key cannot forge lines in it.
 const FIELD_NAME_RE = /^[A-Za-z][A-Za-z0-9_-]{0,39}$/;
-// Line breaks and other control characters, including the Unicode line
-// separators a mail client or phone may render as a new line.
-const CONTROL_CHAR_RE = /[\p{Cc}\u2028\u2029]/u;
+// A browser cannot put a line break in a one-line field, so one there means
+// the request was not typed into the form. Other control characters a paste
+// can carry (a tab, Word's soft line break, a Unicode line separator) are
+// turned into spaces before this runs; see oneLine().
+const LINE_BREAK_RE = /[\r\n]/;
+const CONTROL_OR_SEPARATOR_RE = /[\p{Cc}\u2028\u2029]/gu;
 const URL_RE = /(?:https?:\/\/|www\.)[^\s<>"']+/gi;
 // Single-line fields (name, phone, city, ...) never legitimately contain
 // anything tag-shaped. Run only after the length cap.
@@ -99,29 +106,22 @@ const TAG_RE = /<\s*\/?\s*[a-z][^<>]*>/i;
 // angle brackets on their own are harmless.
 const LINK_MARKUP_RE = /<\s*a\s[^<>]*href\s*=|<\s*\/\s*a\s*>|\[\s*(?:url|link)\s*=/i;
 
-// Hosts a homeowner asking for electrical work has no reason to send:
-// link shorteners, chat handles, and "book time with me" pages. Product
-// links (a.co, amzn.to, homedepot.com, youtu.be, ...) are deliberately
-// absent — customers paste those for chargers and fixtures.
-const SUSPECT_LINK_HOSTS = [
-  'bit.ly',
-  'tinyurl.com',
-  'cutt.ly',
-  'rb.gy',
-  'is.gd',
-  't.me',
-  'wa.me',
-  'calendly.com',
-  'cal.com',
-  'tidycal.com',
-  'meetings.hubspot.com',
-  'fiverr.com',
-  'upwork.com',
-  'linktr.ee',
-];
+// Link shorteners, chat handles and freelancer marketplaces: a homeowner
+// asking for electrical work has no reason to send one. Product links
+// (a.co, amzn.to, homedepot.com, youtu.be, ...) are deliberately absent —
+// customers paste those for chargers and fixtures.
+const SHORTENER_HOSTS = ['bit.ly', 'tinyurl.com', 'cutt.ly', 'rb.gy', 'is.gd', 't.me', 'fiverr.com', 'upwork.com'];
+// Scheduling and link-in-bio pages also sit in plenty of genuine email
+// signatures (realtors, contractors, a cafe), so one is a weaker signal
+// than a shortener and never flags on its own.
+const SCHEDULING_HOSTS = ['calendly.com', 'cal.com', 'tidycal.com', 'meetings.hubspot.com', 'linktr.ee', 'wa.me'];
+// The text alert is laid out as "Phone: ...", "Email: ...". A name carrying
+// one of those labels is trying to pass for one of those lines.
+const NAME_LABEL_RE = /\b(?:phone|tel|email|e-mail|service|note|subject|from)\s*:/i;
 
 // Pitch wording that is rare in a genuine request for electrical work; each
-// hit scores 2, so one alone never flags. Everyday words ("website",
+// hit scores 2, so one alone does not flag (one plus a link, or one sent
+// without the page script, does). Everyday words ("website",
 // "leads", "panel", "financing", "free") are intentionally NOT here —
 // customers use them. These are matched in the message and in the short
 // text fields; only the bare word "seo" is limited to the message, because
@@ -372,9 +372,33 @@ const PHISHING_PHRASES = [
 const VENDOR_SELF_ID_RE =
   /\b(?:i am|i'm|we are|we're)\s+an?\s+(?:[\w-]+\s+){0,3}(?:seo|web designer|web developer|digital marketer|app developer|virtual assistant|marketing agency|software company)\b/;
 
-// Selling language aimed at the reader. See VENDOR_SELF_ID_RE's use.
+// Selling language: a verb aimed at the reader's own website or business,
+// or the sender's services. A bare mention of "your website" or "help you"
+// is not enough ("found your website on Google", "photos would help you
+// quote it" are customers).
 const VENDOR_OFFER_RE =
-  /\byour (?:website|web site|site|business|brand|online|google|search|rankings?|customers|clients|leads|sales|revenue)\b|\b(?:help|helping|offer|offering|assist) you\b|\b(?:i|we) can (?:handle|manage|redesign|design|build|optimi[sz]e|improve|increase|boost|get you)\b|\bour services\b/;
+  /\b(?:help|helping|assist|assisting|improve|improving|redesign|redesigning|revamp|rebuild|optimi[sz]e|boost|grow|growing|increase|rank|manage|managing|handle|fix|fixing|update|build|design) (?:you )?(?:with )?(?:out )?(?:on )?your (?:website|web site|site|business|brand|online|google|search|rankings?|seo|leads|sales|revenue|admin|social)\b|\b(?:help|helping) you (?:get|grow|rank|generate|build|with your|with a new|increase|save)\b|\b(?:our|my) (?:services|packages|portfolio|rates? (?:is|are|start))\b|\bi can (?:redesign|optimi[sz]e|boost|increase|rank|fix them|handle your|manage your|build you|design you)\b|\bwe can (?:redesign|optimi[sz]e|boost|increase|rank|get you (?:on|more|to the))\b/;
+
+// Solicitations rarely reuse a stock phrase, but they share a shape: the
+// sender talks about what THEY do for YOUR business, and nothing in the
+// message is about electrical work. Each pattern is one "selling" cue; see
+// the scoring in screenSubmission.
+const SELLER_CUES = [
+  // first person, offering something
+  /\b(?:we|i) (?:help|offer|provide|create|develop|produce|represent|work with|specialize|do marketing|run (?:facebook|google) ads|built an?|rebuilt|made a|can (?:add|build you|eliminate|fund|get you|send you))\b/,
+  // the reader's own business assets
+  /\byour (?:website|site|homepage|business(?:'s)?|company|listing|blog|google business|competitors?)\b/,
+  // commercial hooks
+  /\b(?:free (?:trial|report|samples?|audit|demo)|no upfront fee|no card required|pre-approved|price list|pay after|per (?:review|post|lead|booked job|employee)|quick (?:chat|call|video)|open to a)\b|\$\d+ ?(?:\/|per) ?(?:hour|hr|mo|month)\b|\bstarting at \$/,
+  // the reader's trade spoken of in the third person ("for contractors",
+  // "electricians using it"): how a vendor describes its market
+  /\b(?:for|with|helps?|helping) (?:local |other )?(?:contractors|electricians|home service|field service)\b|\b(?:contractors|electricians) (?:using|in (?:ohio|michigan|your))\b|\bhome services? compan/,
+  // the business addressed by its own name or domain, as a mail-merge does
+  /\b(?:toptier-electrical\.com|top tier electrical)\b/,
+];
+// Words a request for electrical work nearly always contains at least one of.
+const TRADE_WORDS_RE =
+  /\b(?:outlets?|receptacles?|plugs?|breakers?|fuses?|panels?|subpanels?|circuits?|wir(?:e|es|ed|ing)|rewir(?:e|ed|ing)|lights?|lighting|fixtures?|lamps?|switch(?:es)?|dimmers?|chargers?|charging|generators?|amps?|volts?|voltage|\d+ ?(?:a|v|kw|amp)|gfci|afci|electric(?:al|ity)?|power|meters?|install(?:ed|ing|ation)?|hook ?up|quote|estimate|bid|inspect(?:ion|or)|permit|hot tub|fans?|conduit|transformer|pump|furnace|dryer|range|oven|sauna|pool|solar|tesla|shock|spark(?:s|ed|ing)?|tripp?(?:s|ed|ing)?|flicker(?:s|ing)?|knob and tube|mini ?split|heat pump|thermostat|doorbell|detectors?|ballasts?|bulbs?|sconces?|chandeliers?|recessed|luz|electricista|enchufe|cargador)\b/;
 
 export interface Screening {
   score: number;
@@ -403,16 +427,24 @@ export const onRequestPost = async (context: PagesContext<Env>): Promise<Respons
   const url = new URL(request.url);
 
   const origin = request.headers.get('Origin') || '';
-  if (origin && origin !== url.origin && !ALLOWED_ORIGINS.has(origin)) {
-    return errorResponse(request, 'Submission origin not allowed', 403);
+  // "null" is what a browser sends when it will not name the page (a privacy
+  // setting, a sandboxed frame). It is treated like no Origin at all: a
+  // script can simply leave the header off, so refusing it would only turn
+  // real visitors away.
+  if (origin && origin !== 'null' && origin !== url.origin && !ALLOWED_ORIGINS.has(origin)) {
+    return errorResponse(
+      request,
+      `This form can only be sent from our own website. Please use www.toptier-electrical.com/contact, or call or text ${OWNER_PHONE_DISPLAY}.`,
+      403
+    );
   }
 
   // Preview deployments (*.pages.dev) and local copies run outside the
   // production spam check, with whatever keys that environment happens to
-  // hold. No customer is ever sent to one, so they do not deliver leads
-  // unless that is switched on deliberately.
-  const previewHost = isPreviewHost(url.hostname);
-  if (previewHost && !env.ALLOW_PREVIEW_SUBMISSIONS) {
+  // hold. No customer is ever sent to one, so anything that is not the
+  // production host delivers nothing unless that is switched on deliberately.
+  const previewHost = !PRODUCTION_HOSTS.has(url.hostname.toLowerCase().replace(/\.+$/, ''));
+  if (previewHost && !/^(?:1|true)$/i.test((env.ALLOW_PREVIEW_SUBMISSIONS || '').trim())) {
     return errorResponse(
       request,
       `This is a preview copy of our website, so this form can't send your request. Please use www.toptier-electrical.com/contact, or call or text ${OWNER_PHONE_DISPLAY}.`,
@@ -420,30 +452,28 @@ export const onRequestPost = async (context: PagesContext<Env>): Promise<Respons
     );
   }
 
-  if (Number(request.headers.get('content-length') || 0) > MAX_BODY_BYTES) {
+  const data = await readFormData(request);
+  if (data === 'too-large') {
     return errorResponse(
       request,
       `That is too much to send through this form. Please shorten it, or call or text ${OWNER_PHONE_DISPLAY}.`,
       413
     );
   }
-
-  let data: FormData;
-  try {
-    data = await request.formData();
-  } catch {
+  if (data === null) {
     return errorResponse(request, 'Could not parse form data', 400);
   }
 
   const verificationState = await formVerificationState(env, request.url);
   const enforced = verificationState === 'enforcing';
-  if (verificationState === 'widget-not-built' || verificationState === 'unknown') {
+  if (verificationState !== 'enforcing' && verificationState !== 'off' && verificationState !== 'secret-key-missing') {
+    const why = {
+      'widget-not-built': 'the deployed form pages were built without the widget, so no visitor could obtain a token.',
+      'test-key-mismatch': 'one of the two Turnstile keys is a Cloudflare test key and the other is not.',
+      unknown: 'the deployed form page could not be read.',
+    }[verificationState];
     console.error(
-      `contact: TURNSTILE_SECRET_KEY is set but verification is OFF (${verificationState}): ` +
-        (verificationState === 'unknown'
-          ? 'the deployed form page could not be read.'
-          : 'the deployed form pages were built without the widget, so no visitor could obtain a token.') +
-        ' See docs/contact-form-setup.md.'
+      `contact: TURNSTILE_SECRET_KEY is set but verification is OFF (${verificationState}): ${why} See docs/contact-form-setup.md.`
     );
   }
 
@@ -468,7 +498,7 @@ export const onRequestPost = async (context: PagesContext<Env>): Promise<Respons
   }
   const { fields, omitted } = collected;
   const name = str(data.get('name'));
-  const email = str(data.get('email'));
+  const email = normalizeEmail(str(data.get('email')));
   const phone = str(data.get('phone'));
   const message = fields
     .filter((field) => field.multiline)
@@ -530,16 +560,19 @@ export const onRequestPost = async (context: PagesContext<Env>): Promise<Respons
   const screening = screenSubmission({
     name,
     message,
-    // The landing-page forms have no message box, so a pitch sent through
-    // them lands in whatever short text fields exist. Every short field is
-    // read except the contact details themselves.
+    // Every short field is read for pitch wording too, apart from the
+    // email address. The name is only read when there is no message box
+    // (the landing-page forms), where it is the one free-text field: with a
+    // message, a business name such as "Lakeshore Digital Marketing" would
+    // otherwise start a real customer half way to a flag.
     otherText: fields
-      .filter((field) => !field.multiline && field.key !== 'email' && field.key !== 'phone')
+      .filter((field) => !field.multiline && field.key !== 'email' && (field.key !== 'name' || !message))
       .map((field) => field.value)
       .join(' '),
     elapsedMs: parseElapsed(data.get('_elapsed')),
-    // A token proves a real browser ran the page script, so the timing
-    // signals only carry full weight when there is no token.
+    // True when no token vouches for the browser. A token proves a real
+    // browser ran the page script, so the timing signals and the weaker
+    // content signals only carry full weight without one.
     expectTimingSignal: verification.status !== 'pass',
     // Only reachable with a verified token: a real browser filled the
     // hidden field (an autofill tool, most likely). Delivered, flagged.
@@ -554,9 +587,15 @@ export const onRequestPost = async (context: PagesContext<Env>): Promise<Respons
   const alertOwner = !screening.quarantined && !previewHost && (vouched || cloudflareDown);
   const replyToCustomer = !screening.quarantined && !previewHost && vouched;
 
-  // System lines go ABOVE the submitted fields, so nothing typed into the
-  // form can pass itself off as one of them.
-  const bodyLines: string[] = [`Submission: ${formName}`, `Human verification: ${describeVerification(verification)}`];
+  // Every system line goes ABOVE the submitted fields, and every line of a
+  // multi-line answer below is indented, so nothing typed into the form can
+  // pass itself off as one of them.
+  const bodyLines: string[] = [
+    `Submission: ${formName}`,
+    `Human verification: ${describeVerification(verification)}`,
+    `User-Agent: ${truncate(oneLine(request.headers.get('User-Agent') || 'unknown'), 300)}`,
+    `Origin: ${origin || 'unknown'}`,
+  ];
   if (previewHost) {
     bodyLines.push(`Sent from a preview or local copy of the site (${url.host}), not the live site.`);
   }
@@ -575,17 +614,11 @@ export const onRequestPost = async (context: PagesContext<Env>): Promise<Respons
   }
   bodyLines.push('--- Submitted fields ---');
   for (const field of fields) {
-    bodyLines.push(`${labelize(field.key)}: ${field.value}`);
+    bodyLines.push(`${labelize(field.key)}: ${field.value.replace(/\n/g, '\n    ')}`);
   }
   if (omitted > 0) {
     bodyLines.push(`(${omitted} unexpected field${omitted === 1 ? '' : 's'} left out)`);
   }
-  bodyLines.push(
-    '--- End of submitted fields ---',
-    '',
-    `User-Agent: ${truncate(request.headers.get('User-Agent') || 'unknown', 300)}`,
-    `Origin: ${origin || 'unknown'}`
-  );
 
   const recipient = env.CONTACT_RECIPIENT || RECIPIENT_FALLBACK;
   const subjectTags = [
@@ -600,8 +633,8 @@ export const onRequestPost = async (context: PagesContext<Env>): Promise<Respons
     return errorResponse(request, 'Email delivery is not configured. Please call (616) 334-7159.', 502);
   }
 
-  try {
-    const sent = await fetchWithTimeout(
+  const sendOwnerEmail = (replyTo: string) =>
+    fetchWithTimeout(
       'https://api.resend.com/emails',
       {
         method: 'POST',
@@ -612,14 +645,28 @@ export const onRequestPost = async (context: PagesContext<Env>): Promise<Respons
         body: JSON.stringify({
           from: `${FROM_NAME} <${FROM_ADDRESS}>`,
           to: [recipient],
-          ...(email ? { reply_to: email } : {}),
+          ...(replyTo ? { reply_to: replyTo } : {}),
           subject,
-          text: bodyLines.join('\n'),
+          text: (replyTo === email
+            ? bodyLines
+            : ['Reply-To was left off: the mail service did not accept the address as typed.', ...bodyLines]
+          ).join('\n'),
         }),
       },
       12_000,
       async (resp) => ({ ok: resp.ok, status: resp.status, detail: resp.ok ? '' : await resp.text().catch(() => '') })
     );
+
+  try {
+    let sent = await sendOwnerEmail(email);
+    // The reply address is the one part of this request the visitor wrote.
+    // If the mail service refuses the request as invalid, send it once more
+    // without that header: the address is still in the body, and a typo in
+    // it must not cost the lead.
+    if (!sent.ok && email && (sent.status === 400 || sent.status === 422)) {
+      console.error('Resend rejected the email; retrying without reply_to', sent.status, sent.detail);
+      sent = await sendOwnerEmail('');
+    }
     if (!sent.ok) {
       console.error('Resend send rejected', sent.status, sent.detail);
       return errorResponse(request, 'Email delivery failed. Please call (616) 334-7159.', 502);
@@ -659,8 +706,7 @@ function collectFields(data: FormData): { fields: Field[]; omitted: number } | n
       continue;
     }
     const multiline = MESSAGE_FIELDS.has(key);
-    // A pasted tab is harmless; treat it as the space it looks like.
-    const value = multiline ? tidyMessage(raw) : raw.replace(/\t/g, ' ').trim();
+    const value = multiline ? tidyMessage(raw) : oneLine(raw);
     if (!value) continue;
     if (fields.length >= MAX_FIELDS) return null;
     fields.push({ key, value, multiline });
@@ -668,13 +714,64 @@ function collectFields(data: FormData): { fields: Field[]; omitted: number } | n
   return { fields, omitted };
 }
 
-// Browsers send line breaks as \r\n; count and store them as one character.
-// Runs of blank lines are collapsed so a message cannot push the rest of
-// the email off screen.
+// Reads the request body, stopping as soon as it is larger than any real
+// form could be, whatever the Content-Length header claims.
+async function readFormData(request: Request): Promise<FormData | 'too-large' | null> {
+  if (Number(request.headers.get('content-length') || 0) > MAX_BODY_BYTES) return 'too-large';
+  if (!request.body) return null;
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > MAX_BODY_BYTES) {
+        await reader.cancel().catch(() => undefined);
+        return 'too-large';
+      }
+      chunks.push(value);
+    }
+    const bytes = new Uint8Array(total);
+    let offset = 0;
+    for (const chunk of chunks) {
+      bytes.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    const contentType = request.headers.get('content-type') || '';
+    return await new Response(bytes, { headers: { 'content-type': contentType } }).formData();
+  } catch {
+    return null;
+  }
+}
+
+// One-line fields: control characters a paste can carry (a tab, Word's soft
+// line break, a Unicode line separator) become spaces. Real line breaks are
+// left in place for validateShape to refuse.
+function oneLine(value: string): string {
+  return value.replace(CONTROL_OR_SEPARATOR_RE, (char) => (char === '\n' || char === '\r' ? char : ' ')).trim();
+}
+
+// Message boxes: browsers send line breaks as \r\n; count and store them as
+// one character. Unicode line separators become line breaks, other control
+// characters are dropped, and runs of blank lines are collapsed so a
+// message cannot push the rest of the email off screen.
 function tidyMessage(value: string): string {
   return value
-    .replace(/\r\n?/g, '\n')
+    .replace(/\r\n?|[\u2028\u2029]/g, '\n')
+    .replace(CONTROL_OR_SEPARATOR_RE, (char) => (char === '\n' ? char : char === '\t' ? ' ' : ''))
     .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
+// What people actually paste: "mailto:" in front, a full stop or a comma
+// behind, an invisible character inside. None of it is part of the address.
+function normalizeEmail(value: string): string {
+  return value
+    .replace(/[\u00ad\u200b-\u200f\u2060\ufeff]/g, '')
+    .replace(/^mailto:/i, '')
+    .replace(/[.,;]+$/, '')
     .trim();
 }
 
@@ -692,7 +789,7 @@ export function validateShape(fields: Field[], name: string, message: string): s
     if (multiline) continue;
     // Everything else is a single-line field. A browser cannot put a line
     // break in one, and these values feed the email subject and SMS body.
-    if (value.length > MAX_FIELD_LENGTH || CONTROL_CHAR_RE.test(value)) {
+    if (value.length > (key === 'email' ? MAX_EMAIL_LENGTH + 20 : MAX_FIELD_LENGTH) || LINE_BREAK_RE.test(value)) {
       return 'One of the form fields is not in the expected format. Please check it and try again.';
     }
     if (TAG_RE.test(value)) {
@@ -729,17 +826,22 @@ export function screenSubmission(input: {
 
   const text = normalizeText(input.message);
 
+  const allLinks = input.message.match(URL_RE) || [];
+  const shortener =
+    allLinks.map(linkHost).find((host) => hostIn(host, SHORTENER_HOSTS)) || findBareHost(text, SHORTENER_HOSTS);
+  const scheduling =
+    allLinks.map(linkHost).find((host) => hostIn(host, SCHEDULING_HOSTS)) || findBareHost(text, SCHEDULING_HOSTS);
+  // A scheduling link is scored on its own line below, not also as "a link".
+  const links = allLinks.filter((link) => !hostIn(linkHost(link), SCHEDULING_HOSTS));
+
   // One or two links are normal (a charger, a fixture). Three or four are
   // common for a lighting job. A longer list is a link dump.
-  const links = input.message.match(URL_RE) || [];
   if (links.length >= 5) add(3, `${links.length} links in the message`);
   else if (links.length >= 3) add(2, `${links.length} links in the message`);
   else if (links.length > 0) add(1, links.length === 1 ? 'a link in the message' : '2 links in the message');
 
-  const suspectHost =
-    links.map(linkHost).find((host) => SUSPECT_LINK_HOSTS.some((bad) => hostMatches(host, bad))) ||
-    findSuspectHost(text);
-  if (suspectHost) add(3, `link to ${suspectHost} (shortener, chat, or scheduling page)`);
+  if (shortener) add(3, `link to ${shortener} (link shortener, chat handle or freelancer page)`);
+  if (scheduling) add(1, `link to ${scheduling} (scheduling or contact page)`);
 
   const strong = findPhrases(text, STRONG_PITCH_PHRASES);
   // The bare word "seo" is checked in the message only, and not at all when
@@ -765,6 +867,21 @@ export function screenSubmission(input: {
   const weakHits = weak.length + (ambiguous.length ? 1 : 0);
   if (weakHits >= 2) add(Math.min(weakHits, 3), `generic outreach wording: ${quoteList([...weak, ...ambiguous])}`);
 
+  // Two selling cues and not one word about electrical work is a
+  // solicitation. Two cues in a message that is about electrical work (a
+  // lead-seller, or a contractor introducing their firm) needs a second
+  // signal, and so does a single cue in an off-topic message.
+  const sellerCues = SELLER_CUES.filter((cue) => cue.test(text)).length;
+  const onTopic = TRADE_WORDS_RE.test(text);
+  if (sellerCues >= 2) {
+    add(
+      onTopic ? 2 : 3,
+      `reads like a sales approach to the business${onTopic ? '' : ', with nothing about electrical work'}`
+    );
+  } else if (sellerCues === 1 && !onTopic) {
+    add(2, 'talks about the business rather than electrical work');
+  }
+
   const optOut = findPhrases(text, OPT_OUT_PHRASES);
   if (optOut.length) add(3, `bulk-mail opt-out wording: ${quoteList(optOut)}`);
 
@@ -784,13 +901,21 @@ export function screenSubmission(input: {
   }
 
   if (text && text === normalizeText(input.name)) add(3, 'message is identical to the name');
-  if (input.message.length >= 20 && !/\s/.test(input.message) && links.length === 0 && !isValidEmail(input.message)) {
+  if (
+    input.message.length >= 20 &&
+    !/\s/.test(input.message) &&
+    allLinks.length === 0 &&
+    !isValidEmail(input.message)
+  ) {
     add(3, 'message is one unbroken string of characters');
   }
-  // A name is the first line of the text alert, so one carrying a phone
-  // number or a "Label:" is treated as an attempt to dress that line up.
-  if ((input.name.match(/\d/g) || []).length >= 7 || input.name.includes(':')) {
-    add(3, 'name field contains a phone number or label text');
+  // The name is the first line of the text alert. One carrying a
+  // "Phone:"-style label is dressing that line up. A phone-length number in
+  // the name is odd, but people do type it there, so it needs company.
+  if (NAME_LABEL_RE.test(input.name)) {
+    add(3, 'name field contains label text ("Phone:", "Email:", ...)');
+  } else if ((input.name.match(/\d/g) || []).length >= 10) {
+    add(input.expectTimingSignal ? 2 : 1, 'name field contains a phone-length number');
   }
 
   const script = scriptProfile(input.message.replace(URL_RE, ' '));
@@ -912,6 +1037,9 @@ function describeVerification(verification: Verification): string {
       if (verification.state === 'widget-not-built') {
         return 'NOT RUNNING — a Turnstile secret is set, but the site was built without the widget (see docs/contact-form-setup.md)';
       }
+      if (verification.state === 'test-key-mismatch') {
+        return 'NOT RUNNING — one Turnstile key is a Cloudflare test key and the other is not (see docs/contact-form-setup.md)';
+      }
       if (verification.state === 'secret-key-missing') {
         return 'NOT RUNNING — the widget is on the form, but TURNSTILE_SECRET_KEY is not set';
       }
@@ -922,11 +1050,6 @@ function describeVerification(verification: Verification): string {
     default:
       return 'rejected';
   }
-}
-
-function isPreviewHost(hostname: string): boolean {
-  const host = hostname.toLowerCase();
-  return host.endsWith('.pages.dev') || host === 'localhost' || host === '127.0.0.1' || host === '[::1]';
 }
 
 function parseElapsed(value: FormDataEntryValue | null): number | null {
@@ -988,20 +1111,21 @@ function linkHost(link: string): string {
     .replace(/\.$/, '');
 }
 
-function hostMatches(host: string, target: string): boolean {
-  return host === target || host.endsWith(`.${target}`);
+function hostIn(host: string, list: string[]): boolean {
+  return list.some((target) => host === target || host.endsWith(`.${target}`));
 }
 
-// Finds a suspect host written without "https://" ("bit.ly/3xYz",
-// "t.me/someone"). `text` is already lower-cased.
-function findSuspectHost(text: string): string {
-  for (const host of SUSPECT_LINK_HOSTS) {
+// Finds one of `hosts` written without "https://" ("bit.ly/3xYz",
+// "calendly.com/someone"). `text` is already lower-cased.
+function findBareHost(text: string, hosts: string[]): string {
+  for (const host of hosts) {
     const needle = `${host}/`;
     for (let index = text.indexOf(needle); index !== -1; index = text.indexOf(needle, index + 1)) {
       const before = index === 0 ? ' ' : text[index - 1];
-      // A letter, digit or hyphen before it means a different, longer
-      // hostname ("medical.com/" is not "cal.com/").
-      if (!/[a-z0-9-]/.test(before)) return host;
+      // A letter, digit or hyphen before it means a longer hostname
+      // ("medical.com/" is not "cal.com/"); a slash means it is part of
+      // someone else's path ("rentcafe.com/t.me/").
+      if (!/[a-z0-9/-]/.test(before)) return host;
     }
   }
   return '';
@@ -1159,7 +1283,7 @@ async function fetchWithTimeout<T>(
 }
 
 function str(v: FormDataEntryValue | null): string {
-  return typeof v === 'string' ? v.replace(/\t/g, ' ').trim() : '';
+  return typeof v === 'string' ? oneLine(v) : '';
 }
 
 // Linear-time on any input: each part excludes the characters that end it.

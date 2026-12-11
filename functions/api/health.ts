@@ -32,8 +32,10 @@ interface PagesContext<E> {
 // means submissions are being accepted without the check:
 //   off                - not set up
 //   secret-key-missing - the widget is on the pages, TURNSTILE_SECRET_KEY is not set
-//   widget-not-built   - the secret is set, but the pages were built without
-//                        PUBLIC_TURNSTILE_SITE_KEY, so there is no widget
+//   widget-not-built   - the secret is set, but no site key reached the build
+//                        (site.turnstileSiteKey or PUBLIC_TURNSTILE_SITE_KEY),
+//                        so the pages have no widget
+//   test-key-mismatch  - one key is a Cloudflare test key and the other is not
 //   unknown            - the secret is set, but the deployed page could not be read
 export const onRequestGet = async (context: PagesContext<Env>): Promise<Response> => {
   const { env, request } = context;

@@ -3,10 +3,11 @@
 // GENUINE: realistic messages a West Michigan electrician's customers send,
 // written to probe the spam screen for false positives (people who mention
 // their own profession, paste product links or email signatures, apologise
-// for a small job, and so on). Every name and address is invented.
-// Rows are [category, name, message].
+// for a small job, write in Spanish, dictate, forward emails, and so on).
+// It was written in three batches by different authors; the screen was
+// tuned on the first and checked against the others. Every name and
+// address is invented. Rows are [category, name, message].
 export const GENUINE = [
-  // ---------- A. homeowners ----------
   [
     'homeowner',
     'Karen Vander Ploeg',
@@ -157,8 +158,6 @@ export const GENUINE = [
     'Laura VanderMolen',
     'We are selling our house and the buyer wants the open junction boxes in the attic and the missing knockouts in the panel fixed before closing on the 28th. Is that doable?',
   ],
-
-  // ---------- B. landlords / property managers ----------
   [
     'landlord',
     'Steve Hartgerink',
@@ -234,8 +233,6 @@ export const GENUINE = [
     'Hank Brouwer',
     'Old farmhouse rental has fuses not breakers. 60 amp service. Tenant keeps putting in 30 amp fuses. I want a new 100 or 200 amp breaker panel before something burns.',
   ],
-
-  // ---------- C. realtors ----------
   [
     'realtor',
     'Kristin Bos',
@@ -276,8 +273,6 @@ export const GENUINE = [
     'Ben Lamer',
     'Pre-listing inspection turned up aluminum branch wiring. Seller wants to do the COPALUM or AlumiConn fix instead of a rewire. Do you do that and what does it run per outlet?',
   ],
-
-  // ---------- D. general contractors ----------
   [
     'gc',
     'Travis Huizenga',
@@ -338,8 +333,6 @@ export const GENUINE = [
     'Cody Zuverink',
     'Pool builder. We need bonding and a subpanel for a 16x32 inground pool in Byron Center, plus a heater circuit and an automatic cover circuit. Inspection needs to pass before we pour the deck on the 20th.',
   ],
-
-  // ---------- E. restaurant / shop owners ----------
   [
     'restaurant',
     'Maria Hernandez',
@@ -400,8 +393,6 @@ export const GENUINE = [
     'Pete Vanderhoff',
     'Bar owner in Wayland. We are putting in a sports betting kiosk area and six more TVs. Need outlets up high and a couple of dedicated circuits. Would like it done before football season.',
   ],
-
-  // ---------- F. facility managers / long commercial scopes ----------
   [
     'facility',
     'Robert Achterhof',
@@ -452,8 +443,6 @@ export const GENUINE = [
     'Alicia Ford',
     'Daycare center director. Licensing inspector requires tamper resistant outlets in all child areas and GFCI near sinks. 5 rooms, about 45 outlets. We need it done on a weekend. Please include the paperwork the state needs. We are a nonprofit so if you offer any discount that would be appreciated, if you are not interested in a job like this I understand, just let me know either way.',
   ],
-
-  // ---------- G. marketing / software / web companies needing electrical work ----------
   [
     'tech-office',
     'Ryan Steenwyk',
@@ -524,8 +513,6 @@ export const GENUINE = [
     'Isabel Moreno',
     'I am a virtual assistant and bookkeeper working out of a she-shed in my back yard in Allendale. I would like real power run to it instead of the extension cord. Maybe 30 amps? It is about 50 feet from the house.',
   ],
-
-  // ---------- H. how they found the business ----------
   [
     'found-us',
     'Walt Bareman',
@@ -586,8 +573,6 @@ export const GENUINE = [
     'Monica Stoel',
     'Found you through Google reviews. Do you offer free estimates? We need an outlet added for a chest freezer in the garage and an outside outlet for Christmas lights.',
   ],
-
-  // ---------- I. product links ----------
   [
     'links',
     'Aaron Compagner',
@@ -648,8 +633,6 @@ export const GENUINE = [
     'Marilyn Sneller',
     'I shortened the link to the fan because it was really long: https://bit.ly/3xFanLink  It is a 72 inch fan for our great room, 14 foot ceiling.',
   ],
-
-  // ---------- J. Spanish ----------
   [
     'spanish',
     'José Martínez',
@@ -700,8 +683,6 @@ export const GENUINE = [
     'Lupita Domínguez',
     'Necesito el servicio de aseo... perdón, de electricidad jaja. El baño no tiene luz y el abanico no sirve. Vivo en Fennville.',
   ],
-
-  // ---------- K. terse one-liners ----------
   ['terse', 'Bob Smith', 'panel upgrade quote'],
   ['terse', 'Ed Kuipers', 'Need EV charger installed.'],
   ['terse', 'Sherry Lems', 'outlet not working'],
@@ -714,8 +695,6 @@ export const GENUINE = [
   ['terse', 'Barb Essink', 'Hot tub hookup, Hamilton, asap'],
   ['terse', 'Les Schippers', 'lights flickering!!!'],
   ['terse', 'Marv Poll', 'pls call re: service mast'],
-
-  // ---------- L. competitor quotes / financing / credit cards / free estimates ----------
   [
     'pricing',
     'Craig Hassevoort',
@@ -776,8 +755,6 @@ export const GENUINE = [
     'Peggy Langeland',
     'My home warranty company will only pay $500 toward a panel replacement and says I have to use their contractor, who cannot come for three weeks. Could I pay you with a credit card and get reimbursed? Need an itemized invoice.',
   ],
-
-  // ---------- M. websites / apps / smart home ----------
   [
     'smart-home',
     'Evan Driesenga',
@@ -828,8 +805,6 @@ export const GENUINE = [
     'Paige Mokma',
     'Ford Charge Station Pro for an F-150 Lightning with the home backup feature (Sunrun integration). 80 amp charger. I am pretty sure I need a service upgrade. Who handles the Ford app commissioning, you or Sunrun?',
   ],
-
-  // ---------- N. crypto-mining / casino / gaming / grow rooms ----------
   [
     'specialty',
     'Dylan Prince',
@@ -880,8 +855,6 @@ export const GENUINE = [
     'Omar Haddad',
     'Hookah lounge and game room buildout in Kentwood. Need outlets at each seating area, LED accent lighting, a dedicated circuit for the ventilation system and exit/emergency lights per the fire marshal.',
   ],
-
-  // ---------- O. pasted text with angle brackets, signatures, model numbers, [url] ----------
   [
     'pasted',
     'John Schrotenboer',
@@ -932,8 +905,6 @@ export const GENUINE = [
     'Fran Riemersma',
     'Address is 4521 <street name hidden until you call> in Zeeland, sorry, I do not like putting my address on web forms. Need a quote to replace a panel.',
   ],
-
-  // ---------- P. miscellaneous natural phrasing ----------
   [
     'misc',
     'Arlene Huyser',
@@ -990,9 +961,840 @@ export const GENUINE = [
     'Rita Dalman',
     'Mi-young here (Rita is my English name). 전기 패널에서 소리가 납니다. 빨리 와주세요. Panel is making noise, please come soon.',
   ],
+  [
+    'homeowner',
+    'Dale Kuipers',
+    'Hi there. Bought a 1962 ranch in Park Township last month. Home inspector wrote up: ungrounded 2 prong outlets in 3 bedrooms, double tapped neutral, no GFCI at kitchen sink, and a Zinsco panel he says insurance wont like. Looking for a ballpark to replace the panel and fix the rest. Closing was Nov 20 so we are already in the house. Evenings after 5 work best, 616 555 0142.',
+  ],
+  [
+    'homeowner',
+    'Marcy T.',
+    'microwave outlet sparked and now smells like burning plastic. breaker is OFF. is this an emergency call or can it wait till monday??',
+  ],
+  [
+    'homeowner',
+    'Greg and Lori Baumann',
+    'Hot tub delivery is scheduled for 12/28 (Bullfrog A7, needs 50A 240V GFCI). The pad is about 45 ft from the panel on the opposite side of the house. Panel is a 200A Siemens with open slots. Do you trench or does that have to be a separate contractor? Address is 4471 Lakeshore Dr, Holland 49424.',
+  ],
+  [
+    'homeowner',
+    'Stephanie Wolters',
+    'I need a ceiling fan installed where there is currently just a light. Not sure if the box is fan rated. 9 ft ceiling. I already bought the fan (Hunter 52in). Also 2 dimmers swapped. Small job I know.',
+  ],
+  [
+    'homeowner-caps',
+    'RICK DEWITT',
+    'NEED SOMEONE ASAP. HALF MY HOUSE HAS NO POWER SINCE THE WIND STORM LAST NIGHT. CONSUMERS CAME OUT AND SAID THEIR SIDE IS FINE AND THE PROBLEM IS ON MY SIDE AT THE METER BASE. I HAVE A SUMP PUMP ON THE DEAD SIDE. PLEASE CALL 616-555-0188 ANYTIME',
+  ],
+  [
+    'homeowner-typos',
+    'jeff',
+    'hi i ned a eletrician to look at my breaker box it keeps makeing a buzing sound an the lites flicker wen the furnice kicks on.. im in wyoming off 44th. how much do u charge to come out an look? thx',
+  ],
+  [
+    'homeowner-dictated',
+    'Brenda Slagh',
+    "hey this is Brenda I'm using the voice thing on my phone so sorry if this comes out weird um we have a pole barn out back that we want to get power to it's about a hundred and fifty feet from the house and my husband wants a welder out there and some lights and a couple outlets and he says he needs two twenty for the welder I don't know what size wire or any of that we're in Hamilton off of 47th street can somebody come out and give us a price we're home most days after three thank you bye",
+  ],
+  [
+    'generator',
+    'Tom Rozema',
+    "Generator question. We lost power for 3 days in the August storm and I'm done with it. Looking at the Generac 22kW vs the Kohler 20RCA. Gas meter is on the same wall as the electric meter. 200 amp service. Do you handle the gas line and the permit too or do I need a plumber? Also what is lead time right now",
+  ],
+  [
+    'homeowner',
+    'Heather M',
+    "Smoke detectors chirping all over the house, they're hardwired and I think they're original (2004). want them all replaced w/ the combo CO ones. 7 total. 2 story in Hudsonville.",
+  ],
+  [
+    'ev',
+    'Raj Patel',
+    'Can you add a 240 outlet in my garage for a Tesla? Panel is in the basement directly below the garage. I have the mobile connector with the 14-50 adapter. Do I need a permit for that. Thanks, Raj',
+  ],
+  [
+    'homeowner',
+    'Carol Zylstra',
+    'Our house was built in 1971 and has aluminum branch wiring. Insurance (Auto-Owners) is asking for a letter from a licensed electrician that the connections have been remediated with AlumiConn or COPALUM. Is that something you do and roughly what does it run per outlet? ~1,600 sq ft, 3 bed.',
+  ],
+  [
+    'homeowner',
+    'Ben & Hannah Ortiz',
+    'Knob and tube in the attic. We want to blow in insulation but the insulation company wont touch it until its gone. 1.5 story in Heritage Hill, Grand Rapids. Need a quote to rewire the second floor.',
+  ],
+  [
+    'homeowner',
+    'Lisa Van Dam',
+    'Kitchen remodel - moving the range to the island, adding under cabinet lights, 6 cans, and the cabinet guy says I need 2 more 20 amp countertop circuits. Cabinets arrive Jan 22. Drawings attached to an email I can forward. Who do I send them to?',
+  ],
+  [
+    'homeowner',
+    'Doug',
+    'Do you install whole house surge protectors? Lightning took out our furnace board and two TVs. Siemens panel.',
+  ],
+  [
+    'homeowner',
+    'Amanda Schrotenboer',
+    "Bathroom fan is super loud and doesn't seem to vent anywhere. Want a Panasonic WhisperCeiling put in and vented through the roof or wall. Do you do the venting part or just the electrical",
+  ],
+  [
+    'homeowner',
+    'Kyle B',
+    "My dryer outlet is 3 prong and the new dryer came with a 4 prong cord. Lowes delivery guys wouldn't hook it up. Whats the right fix and what would you charge",
+  ],
+  [
+    'homeowner',
+    'Steve Marcinkowski',
+    'Hello, pool pump keeps tripping the GFCI breaker after about 10 min. Pentair variable speed, 3 years old. Pool guy says its electrical, I say its the pump. Need a tiebreaker (no pun intended). Saugatuck.',
+  ],
+  [
+    'homeowner-elderly',
+    'Mrs. Evelyn Brouwer',
+    'Dear Sir, I am 81 years old and live alone. Several of my outlets no longer hold a plug and one is warm to the touch. My son says I should have someone look at it. I do not use email much so please telephone me at 616-555-0119 before noon. Thank you kindly. Mrs. Evelyn Brouwer',
+  ],
+  [
+    'homeowner',
+    'Nate Compagner',
+    'Looking to get recessed lighting in living room and hallway, approx 14 lights, on dimmers. Popcorn ceiling, attic access above. Also want to know if you patch drywall if you have to cut.',
+  ],
+  [
+    'homeowner',
+    'Jess',
+    'Outdoor: need 2 GFCI outlets added on the deck and a dedicated circuit for a pellet smoker and christmas lights lol. Currently running an extension cord thru the window',
+  ],
+  [
+    'landlord',
+    'Phil Terpstra',
+    'I own 4 rental houses in Holland Heights. City rental inspection on one of them (286 E 24th) failed for: missing cover plates, open junction box in basement, no smoke detector in bedroom 2, bathroom outlet not GFCI. Reinspection is Jan 9. Can you knock that out before then? Tenant is home days, her number is 616-555-0171.',
+  ],
+  [
+    'property-mgr',
+    'Janelle - Lakeshore PM',
+    'We manage 220 units across Ottawa county and our regular electrician retired. Looking for a new vendor for turns and service calls. What are your hourly rates and do you do net 30? Please send W9 and COI to ap@lakeshorepm.example',
+  ],
+  [
+    'landlord',
+    'Walt Nykamp',
+    "Tenant says outlets in kitchen quit. I'm out of state (Arizona for the winter). Can you go look and bill me? Unit B, 1127 Washington Ave. Tenant is Marcus, 616 555 0193. I can pay by card over the phone.",
+  ],
+  [
+    'landlord-forward',
+    'Ron Meyer',
+    'Fwd: maintenance request\n\n---------- Forwarded message ---------\nFrom: Deja Williams <dejaw@example.com>\nDate: Mon, Dec 7, 2026 at 8:14 PM\nSubject: lights\nTo: Ron Meyer <ron@meyerrentals.example>\n\nHi Ron the lights in the hallway and bathroom keep flickering and the breaker box is making a clicking noise. Can someone come look\n\n> Sent from my iPhone\n\nSee above from my tenant at 412 Pine. Can you get out there this week? - Ron',
+  ],
+  [
+    'hoa',
+    'Marilyn Fox (Macatawa Shores HOA)',
+    "I'm on the board of the Macatawa Shores condo association (48 units). Our parking lot pole lights - 9 of them - are old metal halide and 3 are out. We'd like a bid to convert all to LED and replace the photocell. We need 3 bids for the board meeting on the 19th. Is a site visit possible this week?",
+  ],
+  [
+    'landlord',
+    'Andre Simmons',
+    "Duplex, want to separate the meters so each tenant pays their own electric. Currently one 100A service feeding both. What's involved with Holland BPW and roughly what's the cost?",
+  ],
+  [
+    'landlord',
+    'Kim Huizenga',
+    'Student rental near Hope College, 6 bedrooms. Need hardwired interconnected smokes in every bedroom per the city. How fast can you do it, I have students moving in Jan 4',
+  ],
+  [
+    'property-mgr',
+    'Chicago Drive Plaza Mgmt',
+    'Property manager here. Commercial strip on Chicago Dr, tenant space C lost power to the sign and half the receptacles. Tenant is a nail salon and they are not happy. Please call our maintenance line 616-555-0155 opt 2.',
+  ],
+  [
+    'landlord',
+    'T. Jackson',
+    'Section 8 inspection failed for a 2 prong outlet and a missing knockout in the panel. Tiny job. Need a receipt on letterhead for the housing commission.',
+  ],
+  [
+    'landlord-es',
+    'Rosa Hernández',
+    'Hola, tengo una casa de renta en Wyoming y el inquilino dice que no hay luz en la cocina ni en el baño. ¿Cuánto cobran por venir a revisar? Puedo ir mañana después de las 4. Gracias.',
+  ],
+  [
+    'gc',
+    'Mark Lubbers',
+    "GC here, we're framing a 2,400 sf custom in Laketown Twp. Need an electrical bid, plans are on dropbox: https://www.dropbox.com/sh/abc123/plans?dl=0  200A service, 2 subpanels (pole barn + pool equip), Lutron Caseta thru-out. Rough-in needed mid-Feb. Bid due 12/23.",
+  ],
+  [
+    'gc',
+    'Tyler @ Dykstra Homes',
+    'Looking for an electrical sub for a 6-unit townhome project in Zeeland. Our usual guy is booked out till April. Prints attached via link. Do you carry $2M GL? - Tyler, Dykstra Homes',
+  ],
+  [
+    'remodeler',
+    'Chad Elenbaas',
+    'Kitchen & bath remodeler. I need a reliable electrician I can call for 2-3 jobs a month, mostly moving outlets, adding circuits, cans. I pay within a week of invoice. Can we meet for coffee and talk about it?',
+  ],
+  [
+    'hvac',
+    'Precision Heating & Cooling',
+    "HVAC contractor - installing a mini split at a customer's house in Jenison and need a 30A 240 disconnect run. About 25 ft from panel. Could you do it Thursday or Friday? Customer is flexible. I'll pay you direct.",
+  ],
+  [
+    'gc',
+    'Sam Boeve',
+    'Basement finish in Byron Center. 1,100 sf. 18 cans, 14 outlets, bath w/ fan, bar area w/ 2 dedicated circuits, 1 subpanel maybe. Framing done 1/8. Need rough and finish pricing. Plans: https://drive.google.com/file/d/1AbCdEf/view',
+  ],
+  [
+    'solar-installer',
+    'Jordan Kaminski',
+    "Solar installer. We have a customer in Grandville who needs a main panel upgrade (100A to 200A) before we can interconnect. We sub this out. Can you quote it? We'd need it done by end of Jan. Site survey pics available. Reply to jordan@michigansolar.example",
+  ],
+  [
+    'pool',
+    'Lakeshore Pools',
+    'We do pool installs and are looking for someone to do bonding and equipment hookups this spring, usually 15-20 pools a season on the lakeshore. Interested?',
+  ],
+  [
+    'second-opinion',
+    'Derek Postma',
+    'Got a quote from another company and wanted a second opinion. Their quote:\n\n"Replace existing 100A FPE panel with new 200A Square D QO 40 space. New meter socket, mast, and SE cable. New ground rods and water bond. Permit and inspection included. Total: $4,850.00. 50% deposit required."\n\nDoes that seem right? Could you beat it?',
+  ],
+  [
+    'plumber',
+    'Vern (VK Plumbing)',
+    'Plumber - I swapped a water heater from gas to a hybrid heat pump unit (Rheem ProTerra 50gal) and it needs a 30A 240V circuit. Homeowner is at 88 W 19th St. Can you coordinate with her directly? 616.555.0164 Linda',
+  ],
+  [
+    'roofer',
+    'Matt Brink',
+    'Roofer. We found the service mast pulled away from the house during tear-off at 2210 Ottawa Beach Rd. Homeowner needs it fixed before we finish. Urgent-ish. Can someone look tomorrow',
+  ],
+  [
+    'sign-co',
+    'West Michigan Sign',
+    'Sign company - need 120V 20A dedicated circuit pulled to a new monument sign location, about 80 ft of trench from the building. Site is in Holland on US-31. Our install date is Jan 14. Send quote to estimating@westmichigansign.example',
+  ],
+  [
+    'flipper',
+    'Darius Coleman',
+    'I flip houses. Next one is a 1940s bungalow in Muskegon Heights, needs a full rewire, new 200A service. I do about 5 a year and am looking for someone at a fair price for repeat work.',
+  ],
+  [
+    'coffee-shop',
+    'Elena Rossi',
+    "We're opening a coffee shop at 8th and College in February. Need: 2 dedicated 20A for espresso machine (La Marzocco Linea PB, 220V 30A actually), grinder circuits, pastry case, menu board power, and 12 pendant lights. Landlord gave us a white box. Do you do commercial permits with the city of Holland?",
+  ],
+  [
+    'restaurant',
+    'Dockside Grill',
+    "Walk-in cooler keeps tripping its breaker overnight and we lost about $900 of product. Refrigeration guy says the compressor checks out and it's an electrical problem. Restaurant in Grand Haven, we open at 11 so mornings before that are best.",
+  ],
+  [
+    'restaurant',
+    'Tony Greco',
+    'Hood guy says we need a shunt trip breaker tied into the ansul system before the fire marshal will sign off. Opening is in 9 days. Help.',
+  ],
+  [
+    'food-truck',
+    'Smoke Wagon BBQ',
+    'Food truck - need a 50A RV style outlet installed at our commissary so we can plug in overnight. Also do you do generator inlet wiring on trucks?',
+  ],
+  [
+    'brewery',
+    'Ian Maas',
+    'Brewery in Zeeland. Adding a 3 barrel system, the brewhouse needs 208V 3 phase 60A and the glycol chiller needs its own circuit. Panel schedule attached when you reply. Also our taproom lights flicker when the chiller kicks on',
+  ],
+  [
+    'retail',
+    'Store #0412 Manager',
+    'Retail store in the outlet mall, we need track lighting moved and 4 floor outlets for new display tables. Work has to happen after 9pm or before 9am. Corporate requires a COI naming the landlord.',
+  ],
+  [
+    'salon',
+    'Tiffany Nguyen',
+    'Salon owner. I keep blowing breakers when more than 3 dryers are running. 6 stations. Need more circuits. Building is old, on Washington in Grand Haven.',
+  ],
+  [
+    'pizza',
+    'Sal',
+    'Pizza place - our new double deck oven is electric (Bakers Pride, 208V 3ph 50A per deck) and the old one was gas. Do we have enough power? Panel says 200A 3 phase.',
+  ],
+  [
+    'dental',
+    'Dr. Priya Raman, DDS',
+    'Dental office. New CBCT machine and a compressor being delivered Jan 12. Vendor spec sheet says dedicated 20A 120V isolated ground for the imaging and 30A 240V for the compressor. Can you do it the weekend before',
+  ],
+  [
+    'gym',
+    'Marcus Bell',
+    'Gym owner, need 6 treadmill circuits (each wants a dedicated 20A per the manufacturer) and the sauna hooked up - 9kW 240V. Lease starts Jan 1.',
+  ],
+  [
+    'church',
+    'Pastor Dave Hoekstra',
+    'Our church (Faith CRC on 40th) wants to replace the sanctuary lights with LED and add dimming. Ceiling is about 28 ft so a lift will be needed. We have a small budget from a memorial gift. Can someone come by on a weekday morning? The office is open 9-12. - Pastor Dave',
+  ],
+  [
+    'school',
+    'Bill Jonker',
+    'School maintenance director. One of our classroom wings keeps tripping the main on a subpanel when the space heaters come out in winter. Need a load study and probably more circuits. We need to go through a PO process. Are you registered as a vendor with Ottawa Area ISD?',
+  ],
+  [
+    'nonprofit',
+    'Community Action House',
+    'Non-profit food pantry. We were donated two commercial freezers and have nowhere to plug them in. Need 2 dedicated circuits in the garage. We are a 501c3, do you offer any discount? We can provide a tax receipt for any donated labor.',
+  ],
+  [
+    'little-league',
+    'Coach Ramirez',
+    'Little league - scoreboard at field 2 stopped working after the summer. Power at the pole is dead. Board wants it fixed before the March opener. No rush.',
+  ],
+  [
+    'daycare',
+    'Little Sprouts Daycare',
+    'Daycare licensing inspector says we need tamper resistant outlets throughout and exit lights that work on battery. 3 rooms + hallway. Could you give an estimate',
+  ],
+  [
+    'township',
+    'Laketown Township Clerk',
+    'Township hall. We need a quote for a generator transfer switch so the hall can serve as a warming shelter. Must be quoted per prevailing wage. Bid packet: https://www.laketowntwp.example/bids/2026-14.pdf',
+  ],
+  [
+    'camp',
+    'Josh Veldman',
+    'Youth camp north of Muskegon. 14 cabins each with one 15A circuit fed from overhead triplex thats 50 yrs old. Want to plan a multi-year replacement. Could you come walk it this winter while its empty?',
+  ],
+  [
+    'library',
+    'Herrick District Library',
+    'Library - need 8 floor boxes with power + data stubbed for a new teen area. Architect drawings available. Looking for budget pricing for a grant application due Jan 30.',
+  ],
+  [
+    'farm',
+    'Ed Wynsma',
+    'Dairy farm. VFD on the vacuum pump is throwing an overvoltage fault (F0002?) on and off. 480V 3 phase service. Milking is at 4am and 3pm so any time between works.',
+  ],
+  [
+    'farm',
+    'Curt Lampen',
+    'Need power to a new 40x60 pole barn. 100A sub from the house, ~220 ft. want lights, 6 outlets, 1 welder outlet, and a heater circuit for the waterer. Dorr.',
+  ],
+  [
+    'farm',
+    'Vern Timmer',
+    'Grain bin fan motor (10hp 230V single phase) is humming and not starting. Capacitor? Do you work on that or do I call a motor shop',
+  ],
+  [
+    'farm',
+    'DeVries Blueberries',
+    'Blueberry farm near West Olive. Irrigation pump panel got hit by lightning. Need it looked at before spring but sooner is better. Also want to talk about a phase converter',
+  ],
+  [
+    'greenhouse',
+    'Henk Bosgraaf',
+    'Greenhouse op. adding 40 more grow lights (630W CMH each) in house 3. Need to know if our 400A service can take it. Have load calcs from the light vendor.',
+  ],
+  [
+    'farm',
+    'Sarah K.',
+    'Horse barn - want heated waterers on 4 stalls and the arena lights changed to LED. Currently 8 metal halide 400w. GFCI keeps tripping on the existing waterer',
+  ],
+  [
+    'farm',
+    'danny',
+    'chicken coop needs power lol. about 60 ft from garage. just a light and a outlet for the heated water. can you do direct burial',
+  ],
+  [
+    'farm',
+    'Gary Overbeek',
+    "Stray voltage - cows won't drink at one waterer. Co-op tested and says it's on our side. Need someone who knows ag wiring and equipotential planes.",
+  ],
+  [
+    'factory',
+    'Mike (maintenance)',
+    'Maintenance lead at a plastics plant in Zeeland. Need a 480V 60A drop for a new injection molding press (Engel e-mac 180) plus a 30A for the dryer. Bus plug available about 30 ft away. Machine lands 1/18. Can you quote from prints or do you need to walk it',
+  ],
+  [
+    'tool-die',
+    'Precision Tool & Die',
+    'We are a tool & die shop, 12 employees. New Haas VF-4 coming, needs 208-240V 3ph 70A. Our panel is full. Probably need a subpanel. Rigger is scheduled for the 22nd.',
+  ],
+  [
+    'factory',
+    'Deb Kowalski',
+    'Need thermal imaging on our switchgear for the insurance carrier (FM Global asks every year). 3 MCCs and 2 main switchboards. Looking for a report with photos.',
+  ],
+  [
+    'factory',
+    'Darnell W',
+    '2nd shift supervisor - we lost a phase on line 4 around 11pm. Breaker in MDP looks fine. Got production down. Do you have 24hr service? call 616-555-0102 and ask for Darnell',
+  ],
+  [
+    'warehouse',
+    'Luis Ortega',
+    'Warehouse LED retrofit. 64 high bays, 400W MH now. Want to use the Consumers Energy rebate. Do you do the rebate paperwork? Building is 80k sf in Wyoming.',
+  ],
+  [
+    'factory',
+    'Renee Vander Meulen',
+    'We are a leading manufacturer of office seating here in Holland and our facilities group is adding 14 EV chargers in the employee lot next year. Looking for budgetary numbers by end of month. Who is the right person to talk to?',
+  ],
+  [
+    'factory',
+    'Great Lakes Molding - Purchasing',
+    'Looking for a quote for installing a compressor, 25HP Kaeser, 460V. And the refrigerated dryer. Disconnects and conduit from MCC-2, about 90 feet. Send to purchasing@greatlakesmolding.example and cc me.',
+  ],
+  [
+    'factory',
+    'Al Dykhuis',
+    'Arc flash study labels are out of date (2017). Do you do arc flash studies or know who does? ~15 panels',
+  ],
+  [
+    'realtor',
+    'Jen Slenk, Realtor',
+    'Realtor with a listing going live Friday at 153 W 22nd. Sellers need 3 open grounds fixed and a GFCI by the laundry sink. Buyers will ask for a licensed electrician receipt. Lockbox on front door, vacant. Can you do it by Thursday? Invoice to sellers at closing if possible.',
+  ],
+  [
+    'realtor',
+    'Corey Hamstra',
+    "Buyers agent - inspection report says 'evidence of overheating at main lugs, recommend evaluation by a licensed electrician'. We have 5 days left in the inspection period. Can someone look and give a written estimate we can use for negotiation? 9214 Port Sheldon.",
+  ],
+  [
+    'adjuster',
+    'Paula Griffin - Farm Bureau Claims',
+    'Insurance adjuster with Farm Bureau. Insured had a lightning claim, claim # 26-0048812-HO. Need a licensed electrician to inspect and write up cause of loss + repair estimate for panel and damaged circuits. Loss location 3305 Butternut Dr, Holland. Insured: Vander Kolk. Please call me to schedule 517-555-0136 ext 2204.',
+  ],
+  [
+    'inspector',
+    'Scott Aardema',
+    'Home inspector. I refer electricians to my clients all the time and my last go-to moved to Florida. Would like to know your service area and if you give written evaluations for real estate deals.',
+  ],
+  [
+    'estate',
+    'Diane Kowalczyk',
+    "I'm selling my mom's house (estate) and the buyer's lender (FHA) requires the fuse box be replaced with breakers. Need it done before closing on 1/15. House is empty. I'm in Chicago but my brother can let you in.",
+  ],
+  ['homeowner', 'Frank P', "4-point inspection needed for State Farm on a 1958 home. Do you do those? What's the fee."],
+  [
+    'realtor-signature',
+    'Kristin Boersma',
+    'Hi! I have a buyer closing on a home in Spring Lake 12/30 and they want a quote for a panel swap and EV charger before they move in. Can you meet them at the house next week?\n\nKristin Boersma\nAssociate Broker | Lakeshore Realty Group\nc: 616.555.0127\nkristin@lakeshorerealty.example\nwww.lakeshorerealty.example\nSchedule a showing: https://calendly.com/kristinboersma',
+  ],
+  [
+    'restoration',
+    'Servpro of Muskegon - Tasha',
+    'Fire damage restoration company. Kitchen fire at a home in Norton Shores, we need an electrician to make safe, pull damaged circuits and give a repair estimate for the carrier. We have the claim. Can you meet our PM there tomorrow at 10?',
+  ],
+  [
+    'homeowner',
+    'Bill Sikkema',
+    'Appraiser noted exposed wiring in the garage - need it corrected and a letter for the VA loan. Small fix I think.',
+  ],
+  [
+    'ev',
+    'Anika Sharma',
+    'Just ordered a Rivian R1S, delivery in Feb. Want the Rivian Wall Charger installed in the garage, 48A. Panel is 150A, house has electric range and a hot tub already. Do I need a load calc or one of those energy management things? https://rivian.com/support/article/wall-charger-installation-guide',
+  ],
+  [
+    'ev',
+    'Paul Gritter',
+    'ChargePoint Home Flex, hardwired, 60A circuit. Detached garage with its own 60A sub. Is that enough or does the feeder need upgrading. Zeeland BPW rebate form needs the electrician license # on it.',
+  ],
+  [
+    'ev',
+    'Wes Hartman',
+    'Ford F-150 Lightning with the Charge Station Pro (80A). Dealer says I need a 100A circuit. My panel is 200A. Also interested in the home backup thing (Home Integration System) - have you done one?',
+  ],
+  [
+    'solar',
+    'Megan Riley',
+    "Hi, looking at a Tesla Powerwall 3 + solar from a company out of Detroit, they want $3,500 for the 'main panel upgrade' portion. Is that normal? Could I have you do that part separately?",
+  ],
+  [
+    'generator',
+    'Jim Bouwman',
+    'Want an interlock kit and inlet box for my portable generator (Champion 9000W). Square D Homeline panel. Is the interlock legal in Michigan?',
+  ],
+  [
+    'generator',
+    'Ray',
+    'Got a Kohler 14RCA with ATS on a pallet in my garage, bought online. Need someone to install it. I know, I know. Pad is poured. Gas is stubbed.',
+  ],
+  [
+    'solar',
+    'Christine Yoder',
+    'We have solar (Enphase IQ8s, 24 panels) and the production meter shows one branch at zero since October. Original installer went out of business. Do you service existing solar systems?',
+  ],
+  [
+    'ev-condo',
+    'Omar Haddad',
+    'Level 2 charger for a condo - HOA says I need a licensed contractor and proof of insurance and it has to be on my meter. Carport is about 100 ft from my unit meter. Is this even feasible',
+  ],
+  [
+    'ev',
+    'Trevor Lam',
+    "Emporia Vue install + their 48A charger w/ load management so I don't need a panel upgrade. 100A panel. Have you done these? Link: https://www.emporiaenergy.com/how-the-vue-energy-monitor-works",
+  ],
+  [
+    'generator',
+    'Nancy',
+    'wondering what a whole home generator costs, ballpark. 2200 sq ft, gas furnace gas water heater, well pump, AC. just starting to look.',
+  ],
+  [
+    'non-native',
+    'Nguyen Van Thanh',
+    'Hello Sir. I am buy house in Kentwood, the light in kitchen is not working and also the plug in bathroom. Please how much is cost for fix? I can show you tomorrow. My English is not good so text is better. 616-555-0183. Thank you. Nguyen Van Thanh',
+  ],
+  [
+    'non-native',
+    'Abdi Mohamed',
+    'Good day, I am new owner of restaurant on 28th Street (before was Chinese buffet). Inspector tell me I must fix electric panel and emergency light before open. Please you come see and tell price. Thank you very much, Mr. Abdi',
+  ],
+  [
+    'non-native',
+    'Emir Hadžić',
+    'Hi, me and my wife we move from Bosnia many years and now buy old house in Grand Rapids. Fuses, no breakers. We want change to breakers and add plug for dryer. How much money and how long it takes? Thanks, Emir',
+  ],
+  [
+    'spanish',
+    'José Luis García',
+    'Buenas tardes. Necesito instalar un cargador para carro eléctrico en mi garaje y también cambiar el panel porque es muy viejo (100 amperios). ¿Hacen presupuestos gratis? Vivo en Holland cerca de la calle 16. Mi número es 616-555-0177, pueden mandar mensaje por WhatsApp.',
+  ],
+  [
+    'spanish',
+    'Panadería La Esperanza',
+    'Hola, somos una panadería en Grand Rapids y vamos a poner un horno nuevo que usa 208V trifásico. Necesitamos un electricista con licencia para el permiso de la ciudad. ¿Cuándo pueden venir a ver?',
+  ],
+  [
+    'spanish',
+    'María Fernanda',
+    'Se fue la luz en la mitad de la casa después de la tormenta. Ya revisé los breakers. Tengo niños chiquitos, por favor llámenme lo antes posible.',
+  ],
+  [
+    'non-native',
+    'Min-jun Park',
+    'Hello. I want to ask price for install 3 camera and doorbell camera, and one outlet outside for Christmas light. I have the cameras already (Reolink). Thank you. — Min-jun',
+  ],
+  [
+    'mixed-lang',
+    'Gabriela Soto',
+    'Hi. My father he speak only Spanish, he is the owner of the house on 136th Ave. La caja de breakers hace ruido y huele a quemado. Please call me (his daughter) 616-555-0158, I can translate.',
+  ],
+  ['terse', 'Bob', 'Panel upgrade quote please. 100 to 200.'],
+  ['terse', 'Sue', 'outlet not working'],
+  ['terse', 'A. Meyer', 'Need EV charger installed. Holland.'],
+  ['terse', 'Tim', 'call me'],
+  ['terse', 'K. Johnson', 'How much for a service call?'],
+  ['terse', 'Pat', 'Do you do aluminum wiring?'],
+  ['terse', 'dave v', 'lights flickering whole house'],
+  ['terse', 'Lee', 'generator'],
+  ['terse', 'Chris M', 'quote for hot tub hookup 49423'],
+  ['terse', 'Jo', 'Do you work Saturdays'],
+  [
+    'very-long',
+    'Gloria Hendricks',
+    'Hello, I am the facilities manager for a three-building light industrial campus in Holland Township and I am putting together the 2027 capital plan. I would like budgetary pricing on the items below. I know that is a lot for a web form so feel free to call me and I can walk you through the site instead.\n\nBuilding A (1988, 42,000 sf, 1200A 480/277V service):\n1. Replace the main switchboard. It is an old ITE board and our insurance carrier flagged it during the last infrared scan because two of the bolted pressure switches would not operate. We would need this done over a holiday shutdown, ideally the week between Christmas and New Year 2027.\n2. Add a 225A 480V distribution panel on the east wall for three new CNC machines that arrive in the second quarter. The machine tool dealer says each one wants a 60A 3-phase disconnect within sight of the machine.\n3. Convert 96 high bay fixtures from 6-lamp T5 to LED with occupancy sensors. We would like to use the utility rebate and would want you to handle the application if that is something you do.\n\nBuilding B (2004, 18,000 sf, 400A 208/120V):\n4. The parking lot poles (11 of them) are 400W metal halide on a time clock that no longer keeps time. Convert to LED and put them on a photocell plus astronomical clock.\n5. Add six dual-port Level 2 EV chargers for employees. We have had the utility out and they think the existing transformer can take it but they want a load letter from an electrician.\n6. The office area has a mix of two-prong and three-prong receptacles on the same circuits and we have had two people get a tingle from the breakroom refrigerator. This one I would like looked at soon, not in 2027.\n\nBuilding C (leased warehouse, 60,000 sf):\n7. Dock door 4 through 9 need new 120V receptacles for the dock levelers and lights. The landlord has agreed to pay for half.\n8. Battery charging area for nine forklifts. The new chargers are 480V 3-phase 30A each and the existing ones are single phase. We will also need an eyewash station circuit and an exhaust fan interlocked with the chargers according to our safety consultant.\n\nGeneral:\n9. Arc flash labels on all three buildings are from 2016 and need to be redone.\n10. We would like a quarterly preventive maintenance visit: torque checks, infrared, exit and emergency light testing with a written log for the fire marshal.\n\nWe normally get three bids for anything over $10,000 and pay net 30. A certificate of insurance listing the property owner as additional insured is required before any work starts. I am on site Monday through Thursday, 6:30 am to 3 pm. My direct line is 616-555-0121 and the front desk is 616-555-0120.\n\nThank you,\nGloria Hendricks\nFacilities Manager',
+  ],
+  [
+    'very-long',
+    'Patrick Dunn',
+    'Hi. Sorry in advance for the novel but I figure more detail is better than less.\n\nWe bought our house on the north side in 2019. It was built in 1926 and has been added onto at least twice, once in the 50s (the kitchen) and once in the 80s (a family room and the attached garage). The electrical is a mix of everything. The main panel is a 100 amp Cutler Hammer in the basement that looks like it is from the 80s addition. There is also an old fuse box next to it that still has four screw-in fuses in it, and as far as I can tell those feed the upstairs bedrooms and the front porch light. Some of the wiring in the basement ceiling is the old cloth covered stuff and in one corner I can see the white ceramic knobs.\n\nHere is what is going on. About a month ago the lights in the upstairs hallway started dimming for a second whenever the furnace kicked on. I did not think much of it. Then two weeks ago one of the fuses blew when my daughter was using a hair dryer and a space heater in her room. I replaced the fuse (15 amp, same as what was there) and it has been ok since, but last night I went down to switch the laundry and I could hear a faint crackle coming from the fuse box, and the cover felt slightly warm. I shut off the pull-out block for that box and the upstairs has been dark since. We are using extension cords from downstairs which I know is not great.\n\nWhat I think I want, but please tell me if I am wrong:\n- Get rid of the fuse box entirely and move those circuits to a real panel.\n- Probably upgrade to 200 amps while we are at it, because we also want central air next summer and my wife wants an electric car at some point.\n- Rewire the upstairs. It is three bedrooms, a hallway and one bathroom. The walls are plaster and I would really like to avoid tearing them all up. A friend said electricians can fish wires through the attic and that there is good access up there. There is a walk-up attic with a floor.\n- Add a bathroom fan upstairs since there is none.\n- Grounded outlets in the bedrooms. Right now they are two-prong and there is exactly one outlet per room.\n\nQuestions:\n1. Is the crackling something I need an emergency visit for, given the fuse box is shut off now?\n2. Can this be done in stages? We have about eight thousand set aside and could do more in the spring.\n3. Does the power company need to be involved for the 200 amp upgrade and how long does that take in winter?\n4. Do you pull the permit or do I?\n5. We both work from home so the power being off for a day is a problem but we can plan around it if we know in advance.\n\nI am around all day, and my cell is the best number. If I do not pick up I am probably on a work call so please leave a message and I will call right back.\n\nThanks so much,\nPatrick',
+  ],
+  [
+    'very-long-forward',
+    'Amy Vanderwall',
+    "Hi - forwarding the back and forth with the other company so you can see what they proposed. We were not happy with how long they took to respond and would like a second quote. See below.\n\n-------- Forwarded Message --------\nSubject: RE: Estimate #E-22871 - Vanderwall residence\nDate: Thu, 3 Dec 2026 16:42:11 -0500\nFrom: Estimating <estimating@shorelineelectricllc.example>\nTo: Amy Vanderwall <amy.vanderwall@example.com>\n\nAmy,\n\nPer our site visit, pricing is as follows:\n\n1) Furnish and install (1) 200A 40-space main breaker panel to replace existing 100A panel ............ $3,200\n2) New 200A meter socket, service mast and weatherhead, utility coordination ............ $1,450\n3) (2) 8' ground rods and bonding of water and gas ............ $375\n4) Install customer supplied Level 2 charger on a 60A circuit, approx 35' ............ $890\n5) Permit and inspection ............ $245\n\nTotal $6,160. A 40% deposit is due at signing. Lead time is currently 5-6 weeks.\n\nThis estimate is valid for 30 days.\n\nRegards,\nCurt\nShoreline Electric LLC\n(616) 555-0170 | www.shorelineelectricllc.example\n\nOn Tue, Dec 1, 2026 at 9:05 AM Amy Vanderwall <amy.vanderwall@example.com> wrote:\n> Hi Curt, just checking in on the estimate from your visit on the 19th.\n> We would like to get this scheduled before the end of the year if possible.\n> Thanks, Amy\n\n-------- End Forwarded Message --------\n\nSo: same scope, could you give us a number and a timeline? The charger is a Wallbox Pulsar Plus 48A. Address is 7716 Ransom St, Zeeland. I am home Wednesdays and Fridays.\n\nAmy",
+  ],
+  [
+    'links',
+    'Rachel Kooiker',
+    'Can you install this fixture? https://www.lowes.com/pd/Kichler-Barrington-3-Light/1000123456 over the dining table and this fan https://www.homedepot.com/p/Hunter-Dempsey-52-in/305123456 in the bedroom. Both are replacing existing lights.',
+  ],
+  [
+    'links',
+    'Aaron T',
+    "Here's the video of the noise my panel is making: https://youtu.be/dQw4w9WgXcQ  Starts around 0:15. Is that dangerous?",
+  ],
+  [
+    'links',
+    'Mitch Raterink',
+    'Photos of the meter and panel are here https://photos.app.goo.gl/AbCdEfGh12345 - want to know if I can add a subpanel for a workshop.',
+  ],
+  [
+    'links',
+    'Olivia Chen',
+    "The listing for the house we're buying: https://www.zillow.com/homedetails/123-Main-St-Holland-MI-49423/12345_zpid/ - you can see the panel in photo 31. Is that a Federal Pacific?",
+  ],
+  [
+    'signature',
+    'Brian Overweg',
+    'Need 2 quotes for a 3-phase panel replacement at our shop.\n\nThanks,\nBrian Overweg\nFacilities Manager\nOverweg Machine & Tool, Inc.\n1450 Industrial Dr | Zeeland, MI 49464\nO: (616) 555-0110 x214 | M: (616) 555-0149\nboverweg@overwegmachine.example | www.overwegmachine.example\n\nCONFIDENTIALITY NOTICE: This e-mail and any attachments are intended only for the named recipient and may contain privileged information. If you are not the intended recipient please delete it and notify the sender.',
+  ],
+  [
+    'model-numbers',
+    'Eric Nyhof',
+    "Breaker model is HOM230CAFI and it trips whenever the treadmill starts. Panel is Square D Homeline HOM3060M200PC. Is there a compatible non-AFCI I'm allowed to use or is that a code no-no?",
+  ],
+  [
+    'links',
+    'Zach',
+    "Facebook marketplace find: https://www.facebook.com/marketplace/item/1234567890123456/ - it's a used 200A Siemens panel w/ breakers. If I buy it would you install it or do you only install stuff you supply?",
+  ],
+  [
+    'homeowner',
+    'Kelly Ann Stroo',
+    "My Nest thermostat says 'E195 no power to R wire' and the furnace guy says its an electrical issue with the transformer. Do you guys do low voltage?",
+  ],
+  [
+    'links',
+    'Vince',
+    "Amazon link for the smart switches I bought (need neutral, apparently I don't have one in some boxes?) https://a.co/d/0abCDeF and the dimmers https://amzn.to/3XyZabc",
+  ],
+  [
+    'linkedin-sig',
+    'Tanya Reyes, CFM',
+    'Facilities coordinator for a 3-building office park in Kentwood. Looking to set up a service agreement for 2027 - quarterly PM on panels, exit/emergency light testing, and on-call. Happy to connect - https://www.linkedin.com/in/tanya-reyes-cfm/',
+  ],
+  [
+    'misc',
+    'Courtney',
+    "Do you offer financing? Panel + rewire quote from another company was $14k and we can't do that all at once.",
+  ],
+  [
+    'misc',
+    'Ashley Bos',
+    "I left a voicemail yesterday and haven't heard back. Trying here. Need a dead outlet fixed in a nursery before the baby comes in 2 weeks!",
+  ],
+  [
+    'referral',
+    'Don Zoerhof',
+    "Saw your truck in my neighbor's driveway on Lakewood. They said you did great work. I need the same thing - panel replaced. Who do I talk to",
+  ],
+  [
+    'found-online',
+    'Peggy',
+    'Found you on Google, great reviews. Do you service Fennville? Need a well pump circuit looked at, breaker trips every few days.',
+  ],
+  [
+    'referral',
+    'Laura Beth',
+    'My neighbor Jim Vos recommended you. Wondering if you have openings before Christmas for hanging a chandelier in a 2 story foyer (18ft)',
+  ],
+  ['misc', 'Randy', 'Is there a trip charge to Allegan? Need 3 outlets and a switch replaced in a mobile home.'],
+  [
+    'job-seeker',
+    'Caleb Mulder',
+    'Are you hiring apprentices? I just finished the program at GRCC and am looking for a shop.',
+  ],
+  [
+    'student',
+    'Emma Lindqvist',
+    "Hi, I'm a student at Hope College doing a project on residential energy use and wondered if I could interview an electrician for 15 minutes. Totally understand if you're too busy.",
+  ],
+  [
+    'repeat',
+    'Judy Vanden Bosch',
+    "Wanted to say thank you to the two guys who came out Tuesday (Matt and I think Josh?). Very professional. I'd like to schedule the second phase now - the garage subpanel.",
+  ],
+  [
+    'postcard',
+    'Harold',
+    'I got your postcard in the mail about panel inspections. Is that free or is there a fee? My panel is a Challenger.',
+  ],
+  [
+    'warranty',
+    'Neil Fischer',
+    'Complaint/warranty: you installed our EV charger in March and the breaker has started tripping at night. Invoice #20417. Can you come back out?',
+  ],
+  [
+    'question',
+    'Beth',
+    "Quick question, not a job yet - is it normal for a dimmer switch to feel warm? It's a Lutron Diva with 8 LED cans on it.",
+  ],
+  [
+    'misc',
+    'Tom & Cindy',
+    'Our internet company (Comcast) drilled through a wire in the wall and now 2 rooms are dead. They said to get an electrician and send them the bill. Can you write it up so I can submit to them?',
+  ],
+  [
+    'home-biz',
+    'Aaliyah Brooks',
+    'My name is Aaliyah and I run an in-home bakery. I need a 240v outlet for a commercial mixer (Hobart, 1 phase) in my basement kitchen. Also I keep tripping the breaker with my two ovens on.',
+  ],
+  [
+    'wfh',
+    'Dan Ostrowski',
+    "I work from home as a software engineer and my office UPS keeps beeping about 'site wiring fault'. Outlet tester shows open ground. 1950s house in Eastown.",
+  ],
+  [
+    'agency-office',
+    'Molly Sheridan',
+    'We run a small marketing agency out of a converted house on Fulton and the breaker trips whenever the printer and the space heater are on. I think the whole first floor is on one circuit. Would like a couple of new circuits and some floor outlets.',
+  ],
+  [
+    'widow',
+    'Joan DeBoer',
+    "My husband passed last year and he always handled this stuff. The outside light by the garage doesn't turn on and I've changed the bulb. Also would like a motion light by the back door. I just need someone trustworthy.",
+  ],
+  [
+    'str-host',
+    'Nick Pappas',
+    'AirBnb host - need a hot tub disconnect brought up to code before my STR inspection with the township (Saugatuck Twp). Inspection is the 18th!',
+  ],
+  [
+    'club',
+    'Retiree Club c/o Jan',
+    'Requesting a quote on behalf of our retiree club for running power to a storage shed, pay by check ok?',
+  ],
+  [
+    'emoji',
+    'Brittany 🌻',
+    "Hi! 😊 We just moved in and there are NO overhead lights in any bedroom 😩 just switched outlets. Can you add ceiling lights + fans in 3 bedrooms? There's attic access 🙌",
+  ],
+  [
+    'rv',
+    'Larry Kamps',
+    'RV pad - 50 amp pedestal next to the driveway. About 70ft from the meter. Want it before Memorial Day.',
+  ],
+  [
+    'bid-invite',
+    'Erhardt Estimating',
+    'Looking for a commercial electrician to bid on a tenant improvement, 4,200 sf medical office, drawings by Progressive AE. Bids due Jan 8 at 2pm. Invitation: https://app.buildingconnected.com/public/54f0e8b2f3d0a7a0/abc123',
+  ],
+  [
+    'homeowner',
+    'Shelly R',
+    "My electric bill doubled last month and nothing changed. Consumers says the meter is fine. Can you find what's drawing power? I've heard you can put a clamp meter on each circuit",
+  ],
+  ['homeowner', 'Gabe', 'Knob broke off my breaker lol. The main one. Is that an emergency? Power is still on.'],
+  [
+    'restaurant',
+    'Maria @ Taqueria El Sol',
+    'We are remodeling our dining room and adding an online ordering pickup shelf with a warmer and 2 tablets. Need 3 outlets on the east wall and the neon sign moved. We close Mondays so that is the best day.',
+  ],
+  [
+    'energy-audit',
+    'Phyllis Arends',
+    'Consumers Energy did a free audit of our house last week and the auditor said our panel is maxed out and the attic has open splices buried in the insulation. He told me to have an electrician look before they will air seal. Can you come take a look?',
+  ],
+  [
+    'landlord',
+    'Hal Steenwyk',
+    'I bought a fourplex on Division as a retirement investment and the tenants share one house panel for the hallway and laundry. I want coin-op washers on their own meter. Also the city wants GFCIs in all 4 kitchens.',
+  ],
+  [
+    'office',
+    'Northpoint Insurance Agency',
+    'Our office is moving to a new suite on James St Jan 15. Need 6 cubicle whips connected, 2 dedicated circuits for the copier and server, and our phone/internet vendor needs a 20A outlet in the IT closet. Can you coordinate with the furniture installer?',
+  ],
+  [
+    'gc-outsourcing',
+    'Rob Kragt',
+    "Small GC. I've always done my own electrical under a homeowner permit on flips but the city won't let me anymore so I'm outsourcing it from now on. First one is a gut rehab on Lincoln Ave, 1,300 sf. Could you look at it Thursday?",
+  ],
+  [
+    'homeowner',
+    'Trish Hofman',
+    'Please copy my husband on the quote: Jim Hofman <jim.hofman@example.com>. We need the hot tub wired and the label says model <BP7-240> needs a 50A GFCI. Is the load < the rating of our 100A panel or do we need > 100A?',
+  ],
+  [
+    'shop-owner',
+    'Annette (The Yarn Barn)',
+    "Hi! I own a little yarn shop downtown and my track lights keep burning out, like one a week. They're the old halogen kind. I'd love to switch to LED but keep the warm look. Also, random, but I love supporting other local businesses like yours so if you have cards I'll put them by the register!",
+  ],
+  [
+    'church',
+    'Grace Fellowship - Facilities Team',
+    'We livestream our services and the camera and sound booth are all plugged into one power strip. We had a breaker trip mid-service last Sunday with about 200 people watching online. Need dedicated circuits to the booth (and the coffee bar while you are here). Sundays are obviously out, any other day works.',
+  ],
+  [
+    'medspa',
+    'Dr. Lauren Vogel',
+    'Opening a med spa and weight loss clinic in the Shops at Westshore in March. Build-out needs 4 treatment rooms with dedicated 20A circuits for laser equipment (one is 208V 30A), reception lighting and a lit sign. Looking for a design-build electrician.',
+  ],
+  [
+    'bar',
+    'Shane - Wayland Tap House',
+    'Bar owner. We are adding 8 TVs and a sports betting kiosk corner next to the pool tables and the existing circuits are maxed. Also the keno machine outlet is dead. Would like it done before the playoffs.',
+  ],
+  [
+    'vendor-booth',
+    'Holland Farmers Market',
+    'We need 6 more 20A GFCI pedestals for vendor stalls before the spring season. The existing ones trip when the kettle corn guy and the coffee truck are on the same pedestal. City owned site, you would need to be an approved vendor.',
+  ],
+  [
+    'web-office',
+    'Kevin Dao',
+    "I'm a web developer and I rent a small office above the bike shop on 8th. The landlord said I can add a mini split at my cost. Need a 20A 240V circuit run up from the basement panel, about 40 ft. Can you give me a price I can send to the landlord?",
+  ],
+  [
+    'homeowner-link',
+    'Cindy Lou',
+    'We like to support small local companies. Can you hang this for us? https://www.wayfair.com/lighting/pdp/chandelier-w003221.html It weighs 38 lbs and the box in the ceiling looks plastic.',
+  ],
+  [
+    'telecom-room',
+    'Jared Voss',
+    'We run a small web hosting and IT company in Hudsonville and are adding a second rack. Need two L6-30 208V circuits and a transfer switch for a portable generator. Who handles commercial quotes?',
+  ],
+  [
+    'hoa',
+    'Pine Ridge Condos Board',
+    'Three of our residents have asked about EV chargers in the carports. The board would like a proposal for shared Level 2 chargers with some kind of billing. We would schedule a call with the board, we are flexible on time. 36 units, carports are fed from 2 house panels.',
+  ],
+  [
+    'homeowner',
+    'Marge',
+    'Do you give free estimates and is there no obligation if I get one? I am on a fixed income and just need to know what it costs to fix two outlets and a porch light before I commit.',
+  ],
+  [
+    'states-own-trade',
+    'Alex Morgan',
+    'I am a web developer working from home in Jenison. Found your website on Google. I need a dedicated 20 amp circuit for my office.',
+  ],
+  [
+    'states-own-trade',
+    'Alex Morgan',
+    "I'm a web developer and saw your Google reviews - 5 stars, nice. My office breaker trips when the laser printer starts. Can you add a circuit?",
+  ],
+  [
+    'states-own-trade',
+    'Alex Morgan',
+    'We are a software company with 25 people in Grand Rapids. We need two 30A 208V circuits in the server room. I can send photos of the panel if that would help you quote it.',
+  ],
+  [
+    'states-own-trade',
+    'Alex Morgan',
+    'We are a marketing agency on Monroe Center. Half the outlets on the north wall are dead. What does your business charge for a service call?',
+  ],
+  [
+    'states-own-trade',
+    'Alex Morgan',
+    'I am a virtual assistant and I work from a shed in the back yard. I need real power run out to it. We can get you access to the yard any weekday.',
+  ],
+  [
+    'states-own-trade',
+    'Alex Morgan',
+    "I'm a web designer renting a studio on 8th St. The landlord said I can handle the permit myself or you can. Need a 240V circuit for a mini split.",
+  ],
+  [
+    'states-own-trade',
+    'Alex Morgan',
+    'We are a small software company. Are your customers mostly residential, or do you do offices too? We need 12 floor outlets.',
+  ],
+  [
+    'states-own-trade',
+    'Alex Morgan',
+    "I'm an app developer, moving into a new house in Zeeland. We can design around whatever panel location you recommend. Need a 200A upgrade and an EV charger.",
+  ],
+  [
+    'states-own-trade',
+    'Alex Morgan',
+    'We are a marketing agency and we are remodeling. I can manage the drywall repair myself, I just need the wiring done.',
+  ],
+  [
+    'states-own-trade',
+    'Alex Morgan',
+    "I'm a web developer. Your site says you do EV chargers - do you install the Wallbox Pulsar?",
+  ],
 ];
 
 // SPAM: typical unsolicited pitches a contractor's contact form receives.
+// The first 41 are the ones the phrase lists were written from; the rest
+// were written afterwards, in the voice real form spam uses, to see what a
+// phrase list misses.
 export const SPAM = [
   'Hi, we offer SEO services that improve your Google rankings and bring organic traffic.',
   'I built a free mockup. Our web design agency can do a full website redesign for you.',
@@ -1035,4 +1837,65 @@ export const SPAM = [
   'Hi there, I noticed your Google Business Profile is not fully optimized. We specialize in local SEO for electricians. Can I send you a proposal?',
   'We are a digital marketing agency and we would love to help you get more leads. Our services include SEO, PPC and social media marketing.',
   "I'm a web developer and I noticed some errors on your website that are hurting your rankings. I can fix them for a small fee.",
+  "Hi, I was looking at toptier-electrical.com and noticed you're not ranking for 'electrician near me' in Holland. I help local contractors get to the top of Google Maps in 60-90 days. Can I send you a quick video showing what I found?",
+  "Hello, I'm reaching out because your Google Business Profile has some issues that are costing you calls. I've prepared a free report. What's the best email to send it to?",
+  "Hey - I do marketing for a couple of electricians in Ohio and they've doubled their calls since January. I only work with one company per city. Is Holland still open? Happy to share the numbers.",
+  "Hi there, I'm a designer and I rebuilt your homepage as a concept - no cost, no catch. Mind if I send over the link?",
+  'Hey, quick question - who handles your website? I found a few things that are broken on mobile and wanted to let the right person know.',
+  'Hello, I am Rahul, a web developer from India. I can build you a modern, fast website with booking and payments for $299. I have 9 years of experience. Kindly share your WhatsApp number to discuss.',
+  "We have homeowners in Holland MI requesting quotes for panel upgrades and EV chargers right now. We're looking for one electrician to send them to. Are you taking on new jobs? Reply YES and I'll send details.",
+  'Hi, do you have capacity for 10-15 more electrical jobs per month? We run Facebook ads for electricians and only charge per booked job. Open to a quick chat this week?',
+  'Stop paying for shared leads. Our exclusive lead program sends you 20+ panel upgrade calls a month or you do not pay. See how: https://electricianleadmachine.example/demo',
+  'Hello, your business has been pre-approved for a line of credit up to $150K. No hard credit pull, funds in 24-48 hours. Interested? Call Mike at 888-555-0199.',
+  "Hi, I'm with a lending group that works with contractors. If you need equipment financing or cash flow for payroll, we can fund same week. What's a good number to reach the owner?",
+  'Hello Sir/Madam, I am Maria from Cebu. I have 5 years experience as an executive assistant for US contractors - scheduling, invoicing, QuickBooks, answering calls. My rate is $6/hour. May I send my resume?',
+  'Hi! Are you looking for help with dispatching and customer follow-ups? Our remote staff work US hours and cost 70% less than a local hire.',
+  "How many calls did you miss last week? Our AI answers every call in your business's name, books the appointment and texts you the details. 14-day free trial, no card required. Want a demo link?",
+  'Hey, I built an AI agent that follows up with every quote you send until the customer says yes or no. Electricians using it close 30% more jobs. Worth a 10 min call?',
+  "Hi, I'm a content writer and I'd love to contribute an article to your blog about home electrical safety. It would be free, I'd only ask for one link back to my client. Do you accept contributions?",
+  'Hello, do you sell link placements or accept paid articles on toptier-electrical.com? Please share your price per post. We have casino and CBD clients too if allowed.',
+  'Hi, I would like to know the price for guest posts and link insertions on your site. I have many clients and can send orders regularly.',
+  'I made $14,300 last month with this automated trading bot and you can too. Limited spots. Join the Telegram: t.me/profitsignals_vip',
+  'Hello dear, I have a business proposal worth $18.5M USD for you. Please contact me on my private email for details: barrister.james@example.com',
+  "Hello, I'm Melinda, a licensed photographer. One of my images is used on your website without permission. I've documented everything here: https://sites.google.example/view/evidence-48213 . If you don't remove it within 5 days I will have to file a complaint with your hosting provider.",
+  'FINAL NOTICE: Your Google Business listing is not verified and will be removed in 24 hours. Press 1 or visit https://gbp-verify.example/toptier to verify now.',
+  'Dear Purchasing Manager, we are Ningbo Haoda Electric Co., Ltd, a supplier of circuit breakers, distribution boxes and cable glands since 2008. CE/UL certified. Please advise your email to receive our latest price list. Best regards, Lily',
+  'Hello, we produce custom LED strip lights and panel lights with competitive pricing and 3 year warranty. MOQ 100 pcs. Free samples available. WhatsApp: +86 138 5555 0199',
+  'Hi, I can add 25 real-looking Google reviews to your listing within 7 days. $4 per review, pay after you see them. Also can remove bad ones.',
+  'Your competitor down the road has 212 reviews and you have 61. We have a text-message system that gets your happy customers to leave reviews automatically. Want to try it free for 30 days?',
+  'Good morning, we are a local office cleaning company and would like to offer you a free quote for cleaning your office or shop. We are insured and bonded. When is a good time to stop by?',
+  'Are you still paying 3% on card payments? We can eliminate your processing fees completely with our dual pricing program. Takes 5 minutes to see if you qualify.',
+  'Hi, I represent a private equity group acquiring home services companies in the Midwest. Would the owner be open to a confidential conversation about an exit? We pay 4-6x EBITDA.',
+  'Hi, we create short promo videos for contractors, starting at $199. I made a 20-second sample for Top Tier Electrical. Can I send it over?',
+  'Hi, we develop custom mobile apps and CRM software for field service companies. Our team of 50+ engineers can deliver in 6 weeks. Shall we schedule a call?',
+  'You may be owed up to $26,000 per employee from the ERC program even if you got PPP. We do all the paperwork, no upfront fee. Check eligibility: https://erc-refund.example/check',
+  'Aloha, write about your the prices https://cutt.ly/abc123',
+  'Здравствуйте! Предлагаем продвижение сайта и рассылки по формам обратной связи. Цена от 50$. Пишите в Telegram @promo_sender',
+];
+
+// Pitches in SPAM that the content screen does NOT flag when they arrive
+// from a real browser. Each is ordinary prose with no link and nothing a
+// customer could not also write; catching them by wording flags real
+// customers (see GENUINE). They are listed so the limit is on record:
+// Turnstile, not this screen, is what stops volume.
+export const SPAM_KNOWN_MISSES = [
+  'Grab a time on my calendar: https://calendly.com/someone/15min',
+  "Hi, I was looking at toptier-electrical.com and noticed you're not ranking for 'electrician near me' in Holland. I help local contractors get to the top of Google Maps in 60-90 days. Can I send you a quick video showing what I found?",
+  'Hey, quick question - who handles your website? I found a few things that are broken on mobile and wanted to let the right person know.',
+  'Hello, I am Rahul, a web developer from India. I can build you a modern, fast website with booking and payments for $299. I have 9 years of experience. Kindly share your WhatsApp number to discuss.',
+  "We have homeowners in Holland MI requesting quotes for panel upgrades and EV chargers right now. We're looking for one electrician to send them to. Are you taking on new jobs? Reply YES and I'll send details.",
+  'Hi, do you have capacity for 10-15 more electrical jobs per month? We run Facebook ads for electricians and only charge per booked job. Open to a quick chat this week?',
+  'Stop paying for shared leads. Our exclusive lead program sends you 20+ panel upgrade calls a month or you do not pay. See how: https://electricianleadmachine.example/demo',
+  'Hello Sir/Madam, I am Maria from Cebu. I have 5 years experience as an executive assistant for US contractors - scheduling, invoicing, QuickBooks, answering calls. My rate is $6/hour. May I send my resume?',
+  'Hi! Are you looking for help with dispatching and customer follow-ups? Our remote staff work US hours and cost 70% less than a local hire.',
+  'Hey, I built an AI agent that follows up with every quote you send until the customer says yes or no. Electricians using it close 30% more jobs. Worth a 10 min call?',
+  "Hi, I'm a content writer and I'd love to contribute an article to your blog about home electrical safety. It would be free, I'd only ask for one link back to my client. Do you accept contributions?",
+  'Hello, do you sell link placements or accept paid articles on toptier-electrical.com? Please share your price per post. We have casino and CBD clients too if allowed.',
+  'Hello dear, I have a business proposal worth $18.5M USD for you. Please contact me on my private email for details: barrister.james@example.com',
+  'Dear Purchasing Manager, we are Ningbo Haoda Electric Co., Ltd, a supplier of circuit breakers, distribution boxes and cable glands since 2008. CE/UL certified. Please advise your email to receive our latest price list. Best regards, Lily',
+  'Hello, we produce custom LED strip lights and panel lights with competitive pricing and 3 year warranty. MOQ 100 pcs. Free samples available. WhatsApp: +86 138 5555 0199',
+  'Your competitor down the road has 212 reviews and you have 61. We have a text-message system that gets your happy customers to leave reviews automatically. Want to try it free for 30 days?',
+  'Good morning, we are a local office cleaning company and would like to offer you a free quote for cleaning your office or shop. We are insured and bonded. When is a good time to stop by?',
+  'Are you still paying 3% on card payments? We can eliminate your processing fees completely with our dual pricing program. Takes 5 minutes to see if you qualify.',
+  'Hi, we create short promo videos for contractors, starting at $199. I made a 20-second sample for Top Tier Electrical. Can I send it over?',
 ];
