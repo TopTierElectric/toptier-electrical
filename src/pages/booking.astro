@@ -1,5 +1,6 @@
 ---
 import TTELayout from '~/layouts/TTELayout.astro';
+import TurnstileWidget from '~/components/TurnstileWidget.astro';
 
 const breadcrumbLd = JSON.stringify({
   '@context': 'https://schema.org',
@@ -114,6 +115,7 @@ const breadcrumbLd = JSON.stringify({
                 name="notes"
                 placeholder="Anything that helps us scope the visit — symptoms, panel brand, square footage, deadlines, photos welcome."
               ></textarea>
+              <TurnstileWidget action="booking" />
               <button type="submit" data-cta="booking-schedule-service" data-submit-label="Request My Service Date">
                 Request My Service Date
               </button>

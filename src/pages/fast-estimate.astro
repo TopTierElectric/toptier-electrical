@@ -1,5 +1,6 @@
 ---
 import TTELayout from '~/layouts/TTELayout.astro';
+import TurnstileWidget from '~/components/TurnstileWidget.astro';
 import siteData from '~/data/site.json';
 
 const breadcrumbLd = JSON.stringify({
@@ -105,6 +106,7 @@ const breadcrumbLd = JSON.stringify({
                 not sure</label
               >
             </fieldset>
+            <TurnstileWidget action="fast-estimate" />
             <button type="submit" data-cta="fast-estimate" data-submit-label="Get My Fast Estimate">
               Get My Fast Estimate
             </button>

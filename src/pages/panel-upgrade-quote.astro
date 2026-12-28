@@ -1,5 +1,6 @@
 ---
 import TTELayout from '~/layouts/TTELayout.astro';
+import TurnstileWidget from '~/components/TurnstileWidget.astro';
 import GalleryThumb from '~/components/GalleryThumb.astro';
 import siteData from '~/data/site.json';
 
@@ -92,6 +93,7 @@ const breadcrumbLd = JSON.stringify({
               >
               <label><input type="radio" name="service" value="Panel Upgrade — Not Sure Yet" /> Not sure yet</label>
             </fieldset>
+            <TurnstileWidget action="panel-quote" />
             <button type="submit" data-cta="lp-panel-quote" data-submit-label="Get My Clear Quote">
               Get My Clear Quote
             </button>

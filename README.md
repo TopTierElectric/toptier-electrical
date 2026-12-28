@@ -46,6 +46,11 @@ npm run build
 npm run deploy
 ```
 
+Production normally deploys from Git through Cloudflare Pages. A manual
+`npm run deploy` uploads whatever `dist/` was built locally, with whatever
+configuration that build had (see `docs/contact-form-setup.md` for the
+form spam check).
+
 Preview deploy:
 
 ```bash
@@ -54,11 +59,10 @@ npm run deploy:preview
 
 ## CI quality gate (pull requests)
 
-Authoritative PR gate is `.github/workflows/ci.yml` and runs:
-
-1. `npm run build`
-2. `npm run verify`
-3. `npm run check:workflows`
-4. `npm run check:redirects-cloudflare`
-5. `npm run check:navigation-sim`
-6. `npm run localseo:ci`
+The authoritative PR gate is `.github/workflows/ci.yml`: build, performance
+budgets, `npm run verify`, unit tests, the redirect gates
+(`check:redirects-cloudflare`, `check:redirect-resolution`,
+`test:middleware`), the lead-form tests (`test:contact-function`), the
+schema, sitemap and identity checks, and the security audit. That file is
+the list; `npm run check:workflows` fails if a required gate is removed
+from it.

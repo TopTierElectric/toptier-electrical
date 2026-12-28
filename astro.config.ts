@@ -32,9 +32,10 @@ export default defineConfig({
     // <link rel="canonical"> and the sitemap declare the no-slash
     // form. Result: GSC was flagging /faq, /panel-upgrades, etc. as
     // "Page with redirect" and refusing to index them. With format:
-    // 'file', /faq.html is the only file emitted — /faq/ returns 404,
-    // so only one URL form exists and Google must respect the
-    // declared canonical.
+    // 'file', /faq.html is the only file emitted, so /faq is the only
+    // URL that answers 200: /faq/ and /faq.html redirect to it (see
+    // public/_redirects and docs/redirect_plan.md) and Google must
+    // respect the declared canonical.
     format: 'file',
   },
   prefetch: {
@@ -49,7 +50,6 @@ export default defineConfig({
         if (page.endsWith('/thank-you')) return false;
         if (page.includes('/tag/')) return false; // noindex by design
         if (page.includes('/category/')) return false; // noindex — thin auto-listings that compete with hubs
-        if (page.endsWith('/decapcms') || page.includes('/decapcms/')) return false;
         if (page.endsWith('/panel-upgrade-quote')) return false; // noindex — paid-ads landing page
         if (page.endsWith('/fast-estimate')) return false; // noindex — conversion funnel utility page
         return true;

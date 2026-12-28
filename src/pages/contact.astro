@@ -1,5 +1,6 @@
 ---
 import TTELayout from '~/layouts/TTELayout.astro';
+import TurnstileWidget from '~/components/TurnstileWidget.astro';
 
 const breadcrumbLd = JSON.stringify({
   '@context': 'https://schema.org',
@@ -117,6 +118,7 @@ const contactPageLd = JSON.stringify({
                 <input type="checkbox" id="contact-permission" name="contact_permission" required />
                 I give permission to be contacted about this request.
               </label>
+              <TurnstileWidget action="contact" />
               <button type="submit" data-cta="contact-request-quote" data-submit-label="Request a Quote"
                 >Request a Quote</button
               >
