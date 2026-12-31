@@ -13,16 +13,44 @@
 // Anything not on the list — including any newly disclosed HIGH in any
 // other package — still fails the build.
 //
-// The allowlist is currently EMPTY: the Astro 5 → 7 upgrade resolved every
-// astro-core advisory that previously required an entry here, and the tree
-// audits clean. Add an entry only when a real, non-applicable advisory
-// appears, with the reason it does not apply to this static build.
+// Add an entry only when a real, non-applicable advisory appears and no
+// patched release exists, with the reason it does not apply to this static
+// build. Prefer upgrading or pinning a patched version (package.json
+// `overrides`) whenever one exists.
 
 import { execSync } from 'node:child_process';
 
 // GHSA IDs that are non-applicable to this static SSG build. Keep the
 // reason current — if a runtime assumption changes, remove the entry.
+const HTML_MINIFIER_REASON =
+  'html-minifier-terser <=8.0.0 (no patched release exists upstream; 8.0.0 is ' +
+  'the latest). Every advisory in this group needs attacker-influenced HTML ' +
+  'to reach the minifier. Here it runs at build time only, inside ' +
+  'astro-compress, over pages this repository itself renders from its own ' +
+  'templates and content. No visitor-supplied text is ever written into the ' +
+  'static HTML (the forms post to a Pages Function and nothing is rendered ' +
+  'back), the minified files are served as-is and never fed to a template ' +
+  'engine, and the minifier is not part of anything that runs for visitors. ' +
+  'Remove these entries when html-minifier-terser publishes a fixed version, ' +
+  'or if user-generated content is ever rendered into the built pages.';
+
 const ALLOWLIST = new Map([
+  // quadratic processing time on crafted input (DoS)
+  ['GHSA-8hjf-fpv2-qp3w', HTML_MINIFIER_REASON],
+  // template injection through escaped template delimiters
+  ['GHSA-fqqw-8w82-9whr', HTML_MINIFIER_REASON],
+  // XSS through noscript/noframes/noembed content
+  ['GHSA-rhj3-8v7v-9x9v', HTML_MINIFIER_REASON],
+  // minifyURLs origin confusion
+  ['GHSA-64vc-xmc6-68xc', HTML_MINIFIER_REASON],
+  // XSS through processScripts templates
+  ['GHSA-w94h-pxwq-2r67', HTML_MINIFIER_REASON],
+  // XSS through malformed markup read differently than browsers
+  ['GHSA-8qm5-hj8f-2jcg', HTML_MINIFIER_REASON],
+  // XSS through CSS and JavaScript escapes in attribute values
+  ['GHSA-xj2w-hgmw-33h3', HTML_MINIFIER_REASON],
+  // default ignoreCustomFragments matching across values
+  ['GHSA-xwg2-h89f-j6f4', HTML_MINIFIER_REASON],
   [
     'GHSA-vfj7-8cjw-p6xm',
     'braces <=3.0.3 stack-exhaustion DoS (no patched release exists upstream; ' +
