@@ -15,6 +15,12 @@
 //                                   an old apex link to a legacy slug or a
 //                                   trailing-slash URL costs one hop, not
 //                                   two (see finalLocation below).
+//                                   NOTE: as of 2026-12-31 production does
+//                                   not reach this branch for the bare
+//                                   domain: a redirect configured on the
+//                                   Cloudflare zone answers it first (plain
+//                                   host swap, so two hops for a legacy
+//                                   URL). See docs/redirect_plan.md.
 //   2. Production .pages.dev URL  → the same single 308 to the canonical host.
 //   3. Preview .pages.dev URL     → serve normally, but tag with
 //                                   X-Robots-Tag: noindex, nofollow so
@@ -33,6 +39,12 @@ const PRODUCTION_PAGES_HOST = 'toptier-electrical.pages.dev';
 // every subdomain of toptier-electrical.com for a year, which is a decision
 // for the domain owner (and a prerequisite to check before any preload-list
 // submission), not something a redirect should switch on.
+//
+// In practice the owner has made that decision at the Cloudflare zone: the
+// live bare-domain redirect is sent with the zone's own header
+// (`max-age=15552000; includeSubDomains; preload`, seen 2026-12-31). The
+// value below only applies if bare-domain traffic is ever routed to this
+// code instead.
 //
 // Note for anyone considering the HSTS preload list: the `preload` token in
 // public/_headers is sent by www only and has no effect on its own. Preload
