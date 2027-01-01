@@ -28,19 +28,19 @@ which of its attempts worked.
 
 ## Engagement events (do NOT mark as Conversion — too noisy)
 
-| Event name                | Fires from                                                                                                               | Conversion?                                        |
-| ------------------------- | ------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------- |
-| `form_submit`             | Every press of a form's submit button, including ones stopped by validation or the spam check (use `generate_lead`)      | ❌                                                 |
-| `cta_click`               | Generic CTA tagging via `data-cta` attribute (currently the booking-form submit button)                                  | ❌                                                 |
-| `tool_open`               | `/tools` index card clicks                                                                                               | ❌                                                 |
-| `tool_calculate`          | Submit button of each calculator                                                                                         | ❌                                                 |
-| `tool_result`             | After a calculator computes a recommendation; payload includes the bucket (panel amperage, generator kW, payback months) | ❌ — but a great audience signal                   |
-| `reviews_click`           | Hero-rating element on each service hub                                                                                  | ❌                                                 |
-| `external_link_click`     | Specific outbound links (currently only the LARA license verification link)                                              | ❌                                                 |
-| `spoke_to_hub_click`      | Inline blog-post links to a service hub                                                                                  | ❌                                                 |
-| `spoke_to_spoke_click`    | Inline blog-post links to another blog post                                                                              | ❌                                                 |
-| `spoke_to_city_click`     | Inline blog-post links to a city / service-city page                                                                     | ❌                                                 |
-| `resource_download_click` | PDF download links (currently `/resources/portable-generator-homeowner-manual.pdf`)                                      | ❌ (could be ✅ if treated as a lead magnet later) |
+| Event name                | Fires from                                                                                                                    | Conversion?                                        |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
+| `form_submit`             | Every press of a form's submit button, including ones stopped by validation or the spam check (use `generate_lead`)           | ❌                                                 |
+| `cta_click`               | Generic CTA tagging via `data-cta` attribute (currently the booking-form submit button)                                       | ❌                                                 |
+| `tool_open`               | `/tools` index card clicks                                                                                                    | ❌                                                 |
+| `tool_calculate`          | Submit button of each calculator                                                                                              | ❌                                                 |
+| `tool_result`             | After a calculator computes a recommendation; payload includes the bucket (panel amperage, generator kW, payback months)      | ❌ — but a great audience signal                   |
+| `reviews_click`           | Hero-rating element on each service hub; the rating badge in the trust strip of city, service-by-city and service-areas pages | ❌                                                 |
+| `external_link_click`     | Specific outbound links (currently only the LARA license verification link)                                                   | ❌                                                 |
+| `spoke_to_hub_click`      | Inline blog-post links to a service hub                                                                                       | ❌                                                 |
+| `spoke_to_spoke_click`    | Inline blog-post links to another blog post                                                                                   | ❌                                                 |
+| `spoke_to_city_click`     | Inline blog-post links to a city / service-city page                                                                          | ❌                                                 |
+| `resource_download_click` | PDF download links (currently `/resources/portable-generator-homeowner-manual.pdf`)                                           | ❌ (could be ✅ if treated as a lead magnet later) |
 
 ## Label conventions
 
@@ -49,7 +49,7 @@ sometimes `event_destination` (`data-ga-destination`). Labels follow the
 pattern `<source>__<purpose>`, e.g.:
 
 - `sticky-bar__phone`, `sticky-bar__estimate`
-- `hub-hero__reviews`
+- `hub-hero__reviews`, `<page-slug>__trust-reviews` (the rating badge on city and service-by-city pages)
 - `booking__phone`, `booking-form__inline-phone`
 - `panel-size-calculator`, `generator-sizer`, `ev-charger-payback-calculator`
 

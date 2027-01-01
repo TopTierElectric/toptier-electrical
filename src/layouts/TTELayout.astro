@@ -327,6 +327,30 @@ const jsonLdScripts = rawJsonLdScripts.filter((schema) => {
   const schemaType = parseSchemaType(schema);
   return schemaType ? !protectedTypes.has(schemaType) : true;
 });
+
+// Exactly one BreadcrumbList is emitted per page. In order of preference:
+// the `breadcrumbItems` prop; a BreadcrumbList the page passed in `jsonLd`
+// (written by hand to match the breadcrumb bar that page renders); and last
+// the trail guessed from the URL. The page's own list used to be discarded
+// in favour of the guess, so a page showing "Home > Services > Panel
+// Upgrades" told search engines "Home > Panel Upgrades".
+const pageBreadcrumbLd = breadcrumbItems
+  ? null
+  : (rawJsonLdScripts.find((schema) => {
+      if (parseSchemaType(schema) !== 'BreadcrumbList') return false;
+      try {
+        const items = JSON.parse(schema).itemListElement;
+        return Array.isArray(items) && items.length >= 2;
+      } catch {
+        return false;
+      }
+    }) ?? null);
+const emittedBreadcrumbLd = pageBreadcrumbLd ?? breadcrumbLd;
+
+// The breadcrumb bar links within the site by path, so that on a preview
+// or local build a click stays on that build. The structured data keeps
+// the absolute URL.
+const breadcrumbHref = (item: string) => (item.startsWith(`${siteUrl}/`) ? item.slice(siteUrl.length) : item);
 ---
 
 <!doctype html>
@@ -373,7 +397,7 @@ const jsonLdScripts = rawJsonLdScripts.filter((schema) => {
     <link rel="manifest" href="/manifest.webmanifest" />
     <!-- JSON-LD Structured Data -->
     {
-      [breadcrumbLd, organizationLd, websiteLd, webPageLd, electricianLd, ...jsonLdScripts]
+      [emittedBreadcrumbLd, organizationLd, websiteLd, webPageLd, electricianLd, ...jsonLdScripts]
         .filter((ld) => ld !== null)
         .map((ld) => <script type="application/ld+json" is:inline set:html={ld} />)
     }
@@ -483,7 +507,7 @@ const jsonLdScripts = rawJsonLdScripts.filter((schema) => {
                 {index === resolvedBreadcrumbs.length - 1 ? (
                   <span aria-current="page">{entry.name}</span>
                 ) : (
-                  <a href={entry.item}>{entry.name}</a>
+                  <a href={breadcrumbHref(entry.item)}>{entry.name}</a>
                 )}
               </li>
             ))}
@@ -525,6 +549,7 @@ const jsonLdScripts = rawJsonLdScripts.filter((schema) => {
               <li><a href="/fast-estimate">Get a Fast Estimate</a></li>
               <li><a href="/booking">Request a Service Date</a></li>
               <li><a href="/about">About</a></li>
+              <li><a href="/reviews">Reviews</a></li>
               <li><a href="/blog">Blog</a></li>
               <li><a href="/faq">FAQ</a></li>
             </ul>

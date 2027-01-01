@@ -53,11 +53,25 @@ const relatedPostsData = (entry.relatedPosts ?? []).map((slug) => ({
 const relatedTermsData = (entry.relatedTerms ?? []).map((slug) => glossaryBySlug[slug]).filter(Boolean);
 
 const paragraphs = entry.body.split(/\n\n+/);
+
+// Meta description: the short definition, shortened only at a sentence end
+// (or, failing that, at a word with an ellipsis). It used to be cut at 158
+// characters wherever that fell, which ended 15 of these pages mid-word.
+const META_LIMIT = 158;
+const metaDescription = (() => {
+  const text = entry.shortDef.trim();
+  if (text.length <= META_LIMIT) return text;
+  const head = text.slice(0, META_LIMIT + 1);
+  const sentenceEnd = Math.max(head.lastIndexOf('. '), head.lastIndexOf('? '), head.lastIndexOf('! '));
+  if (sentenceEnd >= 60) return head.slice(0, sentenceEnd + 1);
+  const room = text.slice(0, META_LIMIT);
+  return `${room.slice(0, room.lastIndexOf(' ')).replace(/[\s,;:—–-]+$/, '')}…`;
+})();
 ---
 
 <TTELayout
   title={`${entry.term} | Top Tier Electrical Glossary`}
-  description={entry.shortDef.slice(0, 158)}
+  description={metaDescription}
   canonical={canonical}
   ogType="article"
   ogImage={ogImage}

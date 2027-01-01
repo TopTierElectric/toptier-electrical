@@ -1,5 +1,6 @@
 ---
 import TTELayout from '~/layouts/TTELayout.astro';
+import siteData from '~/data/site.json';
 
 export interface Props {
   service: {
@@ -9,6 +10,7 @@ export interface Props {
     serviceType: string; // schema.org Service serviceType, e.g., 'Electrical Panel Upgrade'
     h1Action: string; // e.g., 'Electrical Panel Upgrades'
     intro: string; // 1-2 sentence service description
+    metaSummary: string; // one short sentence for the meta description
     pricingFactors: string[];
     relatedServices: Array<{ slug: string; name: string }>;
     faqs: Array<{ q: string; a: string }>;
@@ -75,28 +77,28 @@ const relatedGuides = SERVICE_GUIDES[service.slug] ?? [];
 const slug = `${service.slug}-${city.slug}`;
 const canonical = `https://www.toptier-electrical.com/${slug}`;
 const title = `${service.name} in ${city.name}, MI | Top Tier Electrical`;
-const description = `${service.name} for ${city.name}, MI homes and businesses. ${service.intro}`.slice(0, 158);
+// The meta description used to be the intro cut at 158 characters, which
+// ended every one of these pages mid-word. It is now built from a short
+// summary so it always ends on a full sentence with the phone number, and
+// the build fails rather than truncating if it grows too long.
+const description = `${service.name} in ${city.name}, MI by a licensed master electrician. ${service.metaSummary} Call (616) 334-7159.`;
+if (description.length > 155) {
+  throw new Error(
+    `Meta description for /${slug} is ${description.length} characters (limit 155). Shorten metaSummary for "${service.slug}" in src/data/service-city-config.ts.`
+  );
+}
 
-const breadcrumbLd = JSON.stringify({
-  '@context': 'https://schema.org',
-  '@type': 'BreadcrumbList',
-  itemListElement: [
-    { '@type': 'ListItem', position: 1, name: 'Home', item: 'https://www.toptier-electrical.com/' },
-    { '@type': 'ListItem', position: 2, name: 'Services', item: 'https://www.toptier-electrical.com/services' },
-    {
-      '@type': 'ListItem',
-      position: 3,
-      name: service.name,
-      item: `https://www.toptier-electrical.com/${service.slug}`,
-    },
-    {
-      '@type': 'ListItem',
-      position: 4,
-      name: `${service.name} in ${city.name}, MI`,
-      item: canonical,
-    },
-  ],
-});
+// Home > Services > {Service} > {City}. Passed to TTELayout, which renders
+// the visible breadcrumb bar and the BreadcrumbList structured data from the
+// same list. (A BreadcrumbList emitted from here is dropped by the layout,
+// which is why these pages used to advertise a two-step trail named after
+// the URL slug.)
+const breadcrumbItems = [
+  { name: 'Home', item: 'https://www.toptier-electrical.com/' },
+  { name: 'Services', item: 'https://www.toptier-electrical.com/services' },
+  { name: service.name, item: `https://www.toptier-electrical.com/${service.slug}` },
+  { name: `${city.name}, MI`, item: canonical },
+];
 
 const serviceLd = JSON.stringify({
   '@context': 'https://schema.org',
@@ -139,17 +141,8 @@ const otherServices = service.relatedServices.map((s) => ({
 const ogImage = `https://www.toptier-electrical.com/images/og/service-city/${slug}.png`;
 ---
 
-<TTELayout {title} {description} {canonical} {ogImage} jsonLd={[breadcrumbLd, serviceLd, faqLd]}>
+<TTELayout {title} {description} {canonical} {ogImage} {breadcrumbItems} jsonLd={[serviceLd, faqLd]}>
   <main id="main-content">
-    <nav class="breadcrumb" aria-label="Breadcrumb">
-      <ol>
-        <li><a href="/">Home</a></li>
-        <li><a href="/services">Services</a></li>
-        <li><a href={`/${service.slug}`}>{service.name}</a></li>
-        <li aria-current="page">{city.name}, MI</li>
-      </ol>
-    </nav>
-
     <section class="hero">
       <div class="hero-content">
         <h1>{service.h1Action} in {city.name}, MI</h1>
@@ -184,6 +177,13 @@ const ogImage = `https://www.toptier-electrical.com/images/og/service-city/${slu
           <span class="badge">MI License #6220430</span>
           <span class="badge">&#127968; Owner-Operated</span>
           <span class="badge">Local to West Michigan</span>
+          <a
+            class="badge"
+            href="/reviews"
+            data-ga-event="reviews_click"
+            data-ga-label={`${service.slug}-${city.slug}__trust-reviews`}
+            >&#9733; {siteData.seo.googleReviewAverage.toFixed(1)} from {siteData.seo.googleReviewCount} Google reviews</a
+          >
         </div>
       </div>
     </div>

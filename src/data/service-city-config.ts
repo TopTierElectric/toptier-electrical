@@ -8,6 +8,11 @@ export type ServiceConfig = {
   serviceType: string;
   h1Action: string;
   intro: string;
+  // One short sentence for the meta description. ServiceCityPage builds
+  // "{name} in {city}, MI by a licensed master electrician. {metaSummary}
+  // Call (616) 334-7159." and fails the build if that passes 155
+  // characters, so keep this to about 50.
+  metaSummary: string;
   pricingFactors: string[];
   relatedServices: Array<{ slug: string; name: string }>;
   faqs: Array<{ q: string; a: string }>;
@@ -35,6 +40,7 @@ export const services: Record<string, ServiceConfig> = {
     h1Action: 'Electrical Panel Upgrades',
     intro:
       'Code-compliant panel replacements and service upgrades, with clear scope and clean install before any inspection.',
+    metaSummary: 'Panel replacements and service upgrades, to code.',
     pricingFactors: [
       'Existing panel condition and amperage size',
       'Service mast or meter base updates',
@@ -74,6 +80,7 @@ export const services: Record<string, ServiceConfig> = {
     h1Action: 'EV Charger Installation',
     intro:
       'Level 2 EV charger installs with capacity checks, clean wiring, and permit coordination — safe, code-compliant home and commercial charging.',
+    metaSummary: 'Level 2 charger installs with capacity checks.',
     pricingFactors: [
       'Distance and route from the panel to the charger location',
       'Wall finish (drywall, masonry, exterior siding) and conduit needs',
@@ -113,6 +120,7 @@ export const services: Record<string, ServiceConfig> = {
     h1Action: 'Electrical Repairs & Troubleshooting',
     intro:
       'Systematic diagnosis of intermittent and difficult electrical issues, then a code-correct repair you can trust.',
+    metaSummary: 'Careful diagnosis, then a code-correct repair.',
     pricingFactors: [
       'How systematic the diagnosis needs to be (intermittent issues take longer)',
       'Whether wiring needs to be opened up to inspect',
@@ -151,6 +159,7 @@ export const services: Record<string, ServiceConfig> = {
     h1Action: 'Lighting Installation',
     intro:
       'Layout, fixtures, dimmers, and smart controls done cleanly — interior, exterior, kitchen task lighting, and LED retrofits.',
+    metaSummary: 'Fixtures, dimmers, smart controls and LED retrofits.',
     pricingFactors: [
       'Fixture count and ceiling access',
       'Switching and dimming complexity',
@@ -190,6 +199,7 @@ export const services: Record<string, ServiceConfig> = {
     h1Action: 'Standby Generator Installation',
     intro:
       'Whole-home and standby generators sized to your real loads, with the transfer switch, gas, and electrical tie-in done to code and verified under load.',
+    metaSummary: 'Standby generators sized to your real loads.',
     pricingFactors: [
       'Generator size (kW) based on a real load calculation, not a guess',
       'Automatic transfer switch type — whole-home vs. essential-circuits',
@@ -229,6 +239,7 @@ export const services: Record<string, ServiceConfig> = {
     h1Action: 'Electrical Code Corrections',
     intro:
       'Targeted fixes for the code violations that fail inspections, scare insurers, and end up flagged on a home-sale report — done to current NEC and properly documented.',
+    metaSummary: 'Violations fixed to current NEC and documented.',
     pricingFactors: [
       'Number and type of corrections (point repair vs. circuit-level vs. service-level)',
       'Whether the panel or service entrance is involved',

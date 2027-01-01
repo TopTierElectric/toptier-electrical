@@ -1,5 +1,6 @@
 ---
 import TTELayout from '~/layouts/TTELayout.astro';
+import siteData from '~/data/site.json';
 
 export interface Props {
   city: string;
@@ -92,13 +93,7 @@ const breadcrumbItems = [
   {breadcrumbItems}
 >
   <main id="main-content">
-    <nav class="breadcrumb" aria-label="Breadcrumb">
-      <ol>
-        <li><a href="/">Home</a></li>
-        <li><a href="/service-areas">Service Areas</a></li>
-        <li aria-current="page">Electrician in {city}, MI</li>
-      </ol>
-    </nav>
+    {/* The breadcrumb bar is rendered by TTELayout from breadcrumbItems. */}
     <section class="hero">
       <div class="hero-content">
         <h1>Master Electrician in {city}, MI</h1>
@@ -127,6 +122,9 @@ const breadcrumbItems = [
           <span class="badge">&#10004; Licensed &amp; Insured</span>
           <span class="badge">MI License #6220430</span>
           <span class="badge">&#127968; Owner-Operated</span>
+          <a class="badge" href="/reviews" data-ga-event="reviews_click" data-ga-label={`${slug}__trust-reviews`}
+            >&#9733; {siteData.seo.googleReviewAverage.toFixed(1)} from {siteData.seo.googleReviewCount} Google reviews</a
+          >
         </div>
       </div>
     </div>
@@ -158,7 +156,7 @@ const breadcrumbItems = [
         </p>
         <ul>
           {
-            nearbyAreas.slice(0, 4).map((area) => (
+            nearbyAreas.map((area) => (
               <li>
                 <a href={area.href}>Electrician in {area.city}, MI</a>
               </li>

@@ -1,7 +1,7 @@
 ---
 import TTELayout from '~/layouts/TTELayout.astro';
 import siteData from '~/data/site.json';
-import { cities } from '~/data/service-city-config';
+import { cities, services } from '~/data/service-city-config';
 
 // Cities with dedicated landing pages (city × electrician hub).
 // Ordered by population / search volume / sales priority.
@@ -149,6 +149,25 @@ const additionalAreas = siteData.serviceAreas.filter(
   (a) => !primaryCities.some((c) => a.startsWith(c.name.replace(', MI', '')))
 );
 
+// areaServed lists every service area, home base first, under the same
+// names the business-level structured data uses (site.json serviceAreas).
+// It used to be built from the five cities in service-city-config, so it
+// named 5 places (and not Allegan) while the page claimed 21. Coordinates
+// are attached for the five cities that have them.
+const areaServedNames = [
+  ...siteData.serviceAreas.filter((name) => name.startsWith('Allegan')),
+  ...siteData.serviceAreas.filter((name) => !name.startsWith('Allegan')),
+];
+const cityGeo = new Map(Object.values(cities).map((c) => [`${c.name}, MI`, c.geo]));
+
+// Every service page that is written for one city, grouped by city, so
+// this page links to all of them (it used to link to none).
+const cityServicePages = Object.values(cities).map((c) => ({
+  city: c.name,
+  hub: `/${c.citySlug}`,
+  pages: Object.values(services).map((s) => ({ href: `/${s.slug}-${c.slug}`, name: s.name })),
+}));
+
 // Service schema for the page, with all 21 cities listed as areaServed.
 const serviceLd = JSON.stringify({
   '@context': 'https://schema.org',
@@ -160,11 +179,14 @@ const serviceLd = JSON.stringify({
   provider: { '@id': 'https://www.toptier-electrical.com/#localbusiness' },
   serviceType: 'Electrician',
   url: 'https://www.toptier-electrical.com/service-areas',
-  areaServed: Object.values(cities).map((c) => ({
-    '@type': 'City',
-    name: `${c.name}, MI`,
-    geo: { '@type': 'GeoCoordinates', latitude: c.geo.latitude, longitude: c.geo.longitude },
-  })),
+  areaServed: areaServedNames.map((name) => {
+    const geo = cityGeo.get(name.replace(' Township', ''));
+    return {
+      '@type': 'Place',
+      name,
+      ...(geo ? { geo: { '@type': 'GeoCoordinates', latitude: geo.latitude, longitude: geo.longitude } } : {}),
+    };
+  }),
   hasMap: siteData.seo.googleBusinessProfileUrl,
 });
 
@@ -185,7 +207,7 @@ const breadcrumbLd = JSON.stringify({
 
 <TTELayout
   title="Master Electrician Near Me | West Michigan Service Areas"
-  description="Licensed master electrician serving Holland, Grand Rapids, Hudsonville, Zeeland, Ada & 17 more West MI cities. Same-week scheduling. Call (616) 334-7159."
+  description="Licensed master electrician serving Holland, Grand Rapids, Hudsonville, Zeeland, Ada & 16 more West MI cities. Same-week scheduling. Call (616) 334-7159."
   canonical="https://www.toptier-electrical.com/service-areas"
   ogImage="https://www.toptier-electrical.com/images/og/pages/service-areas.png"
   jsonLd={[breadcrumbLd, serviceLd]}
@@ -218,7 +240,9 @@ const breadcrumbLd = JSON.stringify({
         <div class="trust-badges">
           <span class="badge">&#10004; Master Electrician (MI #6220430)</span>
           <span class="badge">Licensed &amp; Insured</span>
-          <span class="badge">5.0 ★ ({siteData.seo.googleReviewCount} Google reviews)</span>
+          <a class="badge" href="/reviews" data-ga-event="reviews_click" data-ga-label="service-areas__trust-reviews"
+            >&#9733; {siteData.seo.googleReviewAverage.toFixed(1)} from {siteData.seo.googleReviewCount} Google reviews</a
+          >
           <span class="badge">Owner-Operated</span>
         </div>
       </div>
@@ -248,10 +272,7 @@ const breadcrumbLd = JSON.stringify({
 
     <section class="container section-pad-tight">
       <h2>Cities We Serve (with dedicated landing pages)</h2>
-      <p>
-        Each city below has its own page with local context — common housing stock, typical scope, permit AHJ, and the
-        services we run there most often.
-      </p>
+      <p>Each city below has its own page.</p>
       <div class="service-cards">
         {
           primaryCities.map((city) => (
@@ -268,19 +289,48 @@ const breadcrumbLd = JSON.stringify({
     </section>
 
     <section class="container section-pad">
-      <h2>Full 21-City Coverage Area</h2>
-      <p>
-        Beyond the cities above with dedicated pages, we also serve these West Michigan communities for residential and
-        light-commercial electrical work. Same licensed master electrician, same workmanship guarantee:
-      </p>
-      <ul class="coverage-grid">
-        {additionalAreas.map((area) => <li>{area}</li>)}
-      </ul>
+      <h2>Service Pages by City</h2>
+      <p>For these five cities, six services have their own page:</p>
+      <div class="city-service-lists">
+        {
+          cityServicePages.map((group) => (
+            <div>
+              <h3>
+                <a href={group.hub}>{group.city}, MI</a>
+              </h3>
+              <ul>
+                {group.pages.map((page) => (
+                  <li>
+                    <a href={page.href}>
+                      {page.name} in {group.city}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))
+        }
+      </div>
+      {
+        additionalAreas.length > 0 && (
+          <>
+            <h2>More Communities We Serve</h2>
+            <p>
+              Beyond the cities above with dedicated pages, we also serve these West Michigan communities for
+              residential and light-commercial electrical work. Same licensed master electrician, same workmanship
+              guarantee:
+            </p>
+            <ul class="coverage-grid">
+              {additionalAreas.map((area) => (
+                <li>{area}</li>
+              ))}
+            </ul>
+          </>
+        )
+      }
       <p class="mt-4">
         Not sure if your address is in our coverage area? Call or text <a
           href="tel:+16163347159"
-          data-ga-event="phone_click"
-          data-ga-label="service-areas__phone"
           data-ga-event="phone_click"
           data-ga-label="service-areas__coverage">(616) 334-7159</a
         > and we'll confirm in under a minute.
@@ -347,6 +397,29 @@ const breadcrumbLd = JSON.stringify({
         font-size: 13px;
         color: rgba(0, 0, 0, 0.6);
         margin: -8px 0 8px 0;
+      }
+      .city-service-lists {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+        gap: 1.25rem 2rem;
+        margin: 1rem 0 1.5rem;
+      }
+      @media (min-width: 1240px) {
+        .city-service-lists {
+          grid-template-columns: repeat(5, 1fr);
+          gap: 1.25rem 1.5rem;
+        }
+      }
+      .city-service-lists h3 {
+        margin: 0 0 0.4rem;
+        font-size: 1.05rem;
+      }
+      .city-service-lists ul {
+        margin: 0;
+        padding-left: 1.1rem;
+      }
+      .city-service-lists li {
+        margin: 0.25rem 0;
       }
       .coverage-grid {
         display: grid;
