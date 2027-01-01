@@ -1,9 +1,68 @@
 ---
 import LocationServicePage from '~/components/pages/LocationServicePage.astro';
 import GalleryThumb from '~/components/GalleryThumb.astro';
+import siteData from '~/data/site.json';
 ---
 
 <LocationServicePage city="Allegan" slug="electrician-allegan-mi">
+  <section class="container section-pad">
+    <h2>Based in Allegan</h2>
+    <p>
+      Top Tier Electrical is based in Allegan. The area is a mix of rural homesteads, working farms, and town
+      residential, and the work we see most here is service entrance upgrades, generator installs, panel replacements on
+      older homes, and dedicated circuits for shops.
+    </p>
+
+    <h3>Jobs We've Done in Allegan</h3>
+    <ul>
+      <li><a href="/ev-chargers">EV charger installation</a></li>
+      <li>
+        Power restored to part of a home after a lightning strike (<a href="/electrical-repairs"
+          >electrical repairs and troubleshooting</a
+        >)
+      </li>
+    </ul>
+    <figure class="hub-review">
+      <div class="hub-review__stars" aria-label="5 out of 5 stars">★★★★★</div>
+      <blockquote>
+        Called for my Dad who lost power to a portion of his house after a lightning strike. Carl responded quickly and
+        professionally. He was able to diagnose the problem accurately &amp; restored power quickly to the affected
+        section of the house. He does good work at an affordable price. Would definitely use his expertise again.
+      </blockquote>
+      <figcaption>— Larinda Miller · lightning-strike repair in Allegan · Google review</figcaption>
+    </figure>
+    <p>
+      See all <a href="/reviews">{siteData.seo.googleReviewCount} Google reviews</a>.
+    </p>
+
+    <h3>More for Allegan</h3>
+    <ul>
+      <li><a href="/residential-electrician-allegan-mi">Residential electrician in Allegan, MI</a></li>
+      <li><a href="/commercial-electrician-allegan-mi">Commercial electrician in Allegan, MI</a></li>
+    </ul>
+    <style>
+      .hub-review {
+        margin: 16px 0;
+        padding: 16px;
+        border: 1px solid rgba(0, 0, 0, 0.12);
+        border-radius: 8px;
+        background: rgba(0, 0, 0, 0.02);
+      }
+      .hub-review__stars {
+        color: #d4a017;
+        letter-spacing: 2px;
+        margin-bottom: 8px;
+      }
+      .hub-review blockquote {
+        margin: 0 0 8px 0;
+        line-height: 1.5;
+      }
+      .hub-review figcaption {
+        color: rgba(0, 0, 0, 0.7);
+        font-size: 14px;
+      }
+    </style>
+  </section>
   <section class="container section-pad-tight">
     <h2>Recent Work in Allegan</h2>
     <div class="proof-grid">
