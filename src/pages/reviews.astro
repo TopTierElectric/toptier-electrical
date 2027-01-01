@@ -21,6 +21,9 @@ type Review = {
   amountChip?: string;
   isLocalGuide?: boolean;
   ownerReply?: string;
+  // Where the job was, from the owner's own job records (the reviews
+  // themselves do not name a town). Only set when the owner has confirmed it.
+  town?: string;
 };
 
 const reviews: Review[] = [
@@ -63,6 +66,7 @@ const reviews: Review[] = [
     priceChip: 'Great price',
     amountChip: '$1,500–2,000',
     isLocalGuide: true,
+    town: 'Allegan, MI',
   },
   {
     author: "Dominic's Fishbowl",
@@ -72,6 +76,7 @@ const reviews: Review[] = [
     priceChip: 'Reasonable price',
     amountChip: '$2,000–2,500',
     isLocalGuide: true,
+    town: 'Burnips, MI',
   },
   {
     author: 'Anita Cassetta',
@@ -103,6 +108,7 @@ const reviews: Review[] = [
     service: 'Electrical power restoration',
     priceChip: 'Great price',
     amountChip: '$1–500',
+    town: 'Allegan, MI',
   },
   {
     author: 'Kathy Reed',
@@ -491,6 +497,7 @@ const aggregateRatingLd = JSON.stringify({
                     })}
                   </time>
                   {r.service && <span class="ct-review__service">Service: {r.service}</span>}
+                  {r.town && <span class="ct-review__service">Job location: {r.town}</span>}
                 </figcaption>
                 {r.ownerReply && (
                   <div class="ct-review__reply">
