@@ -1,0 +1,375 @@
+---
+import TTELayout from '~/layouts/TTELayout.astro';
+import { buildSubjectOfArticles } from '~/data/blog-related-services';
+import siteData from '~/data/site.json';
+
+// What this page says about knob-and-tube wiring and about how the
+// business handles it comes from copy the site already publishes (the
+// knob-and-tube guide in the blog, the glossary entry, and the code
+// corrections page). It adds no job counts, prices or customer stories.
+//
+// Division of labour with the guide (/blog/knob-and-tube-wiring-what-to-do):
+// the guide explains what knob-and-tube is and whether it is safe; this
+// page is about getting it replaced.
+
+const canonical = 'https://www.toptier-electrical.com/knob-and-tube-wiring-replacement';
+const smsHref = 'sms:+16163347159?body=Hi%20Carl%20-%20photo%20attached%20for%20a%20fast%20estimate.';
+
+const faqs = [
+  {
+    q: 'Is knob and tube wiring illegal in Michigan?',
+    a: 'No. Existing knob-and-tube wiring is allowed to remain in service. New knob-and-tube installation is not permitted, but having it in an older home is not a code violation. What does break code is insulation packed around it or improper splices.',
+  },
+  {
+    q: "Can I get homeowner's insurance with knob and tube wiring?",
+    a: 'It depends on the carrier. Some refuse, some add a surcharge, and a few cover it normally after an inspection. Get the answer in writing from your own carrier before you decide how much to replace.',
+  },
+  {
+    q: 'Can you replace knob and tube wiring without opening every wall?',
+    a: 'Yes, with a partial replacement. We replace the runs we can reach in the basement and attic and leave intact runs in finished walls in service if they pass inspection, so the walls stay closed. A full replacement does mean opening walls and ceilings, which is why it pairs well with a remodel.',
+  },
+  {
+    q: 'Can I add insulation once the knob and tube is replaced?',
+    a: 'Yes, in the spaces where all of the live knob-and-tube has been replaced or disconnected. Any wall, ceiling or attic space that still has live knob-and-tube in it has to stay uninsulated, which matters after a partial replacement. Ask us to confirm which spaces are clear before an insulation contractor starts.',
+  },
+  {
+    q: 'Can the old knob and tube stay in the walls after a rewire?',
+    a: 'Sometimes. It depends on the local inspector and on your insurer. Knob-and-tube that is taken out of service and left in the walls has to be disconnected at both ends and clearly de-energized.',
+  },
+  {
+    q: 'Do I need a permit to replace knob and tube wiring?',
+    a: 'Yes. Replacing house wiring needs an electrical permit and an inspection. We pull the permit and coordinate the inspection.',
+  },
+];
+
+const jsonLd = [
+  JSON.stringify({
+    '@context': 'https://schema.org',
+    '@type': 'Service',
+    '@id': `${canonical}#service`,
+    name: 'Knob and Tube Wiring Replacement',
+    description:
+      'Inspection and partial or full replacement of knob-and-tube wiring in older West Michigan homes by a licensed master electrician, with the documentation insurers ask for.',
+    provider: { '@id': 'https://www.toptier-electrical.com/#localbusiness' },
+    areaServed: [
+      { '@type': 'City', name: 'Grand Rapids, MI' },
+      { '@type': 'City', name: 'Holland, MI' },
+      { '@type': 'City', name: 'Allegan, MI' },
+      { '@type': 'City', name: 'Zeeland, MI' },
+      { '@type': 'City', name: 'Hudsonville, MI' },
+      { '@type': 'City', name: 'Ada, MI' },
+      { '@type': 'City', name: 'Byron Center, MI' },
+      { '@type': 'City', name: 'Saugatuck, MI' },
+      { '@type': 'City', name: 'Douglas, MI' },
+      { '@type': 'City', name: 'Jamestown, MI' },
+    ],
+    serviceType: 'Knob and Tube Wiring Replacement',
+    url: canonical,
+    subjectOf: buildSubjectOfArticles('/knob-and-tube-wiring-replacement'),
+  }),
+  JSON.stringify({
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'Home', item: 'https://www.toptier-electrical.com/' },
+      { '@type': 'ListItem', position: 2, name: 'Services', item: 'https://www.toptier-electrical.com/services' },
+      { '@type': 'ListItem', position: 3, name: 'Knob and Tube Wiring Replacement', item: canonical },
+    ],
+  }),
+  JSON.stringify({
+    '@context': 'https://schema.org',
+    '@type': 'HowTo',
+    '@id': `${canonical}#howto`,
+    name: 'How we replace knob and tube wiring',
+    description:
+      'The four steps a licensed electrician takes to replace knob-and-tube wiring: inspect and map it, agree on a written scope, replace it, then close out the permit and paperwork.',
+    step: [
+      {
+        '@type': 'HowToStep',
+        position: 1,
+        name: 'Inspect and map',
+        text: 'We open the panel, trace the circuits, and sample outlets and switches in each area to find which circuits are still knob-and-tube and, where we can get to them, where insulation touches them and where they have been spliced.',
+      },
+      {
+        '@type': 'HowToStep',
+        position: 2,
+        name: 'Agree on the scope',
+        text: "We give you a written estimate for each path that fits your house: partial, full, or what your insurer requires. Nothing starts until you've chosen.",
+      },
+      {
+        '@type': 'HowToStep',
+        position: 3,
+        name: 'Replace',
+        text: 'We run modern grounded cable, make the connections in accessible junction boxes, and disconnect any abandoned knob-and-tube at both ends.',
+      },
+      {
+        '@type': 'HowToStep',
+        position: 4,
+        name: 'Close out',
+        text: 'We pull the permit, coordinate the inspection, and hand you the paperwork for your insurer.',
+      },
+    ],
+  }),
+  JSON.stringify({
+    '@context': 'https://schema.org',
+    '@type': 'FAQPage',
+    '@id': `${canonical}#faq`,
+    mainEntity: faqs.map((f) => ({
+      '@type': 'Question',
+      name: f.q,
+      acceptedAnswer: { '@type': 'Answer', text: f.a },
+    })),
+  }),
+];
+---
+
+<TTELayout
+  title="Knob and Tube Wiring Replacement & Rewiring | West Michigan"
+  description="Knob and tube wiring replaced by a licensed master electrician in West Michigan. Partial or full rewiring, and what insurers require. Call (616) 334-7159."
+  canonical={canonical}
+  ogImage="https://www.toptier-electrical.com/images/og/knob-and-tube-wiring-replacement.png"
+  jsonLd={jsonLd}
+>
+  <main id="main-content">
+    <nav class="breadcrumb" aria-label="Breadcrumb">
+      <ol>
+        <li><a href="/">Home</a></li>
+        <li><a href="/services">Services</a></li>
+        <li aria-current="page">Knob and Tube Wiring Replacement</li>
+      </ol>
+    </nav>
+    <section class="hero">
+      <div class="hero-content">
+        <h1>Knob and Tube Wiring Replacement</h1>
+        <p>
+          We inspect it, tell you what actually has to come out, and replace it to current code: part of the house, all
+          of it, or exactly what your insurer is asking for.
+        </p>
+        <a href="/reviews" class="hero-rating" data-ga-event="reviews_click" data-ga-label="hub-hero__reviews"
+          ><span class="stars" aria-hidden="true">★★★★★</span>
+          <strong>{siteData.seo.googleReviewAverage.toFixed(1)}</strong>
+          <span class="count">from {siteData.seo.googleReviewCount} Google reviews</span></a
+        >
+        <a
+          href="tel:+16163347159"
+          class="btn btn-primary"
+          data-ga-event="phone_click"
+          data-ga-label="knob-and-tube-wiring-replacement__hero-phone"
+          data-ga-destination="tel:+16163347159">&#128222; Call (616) 334-7159</a
+        >
+        <p class="hero-alt-cta">
+          Or{' '}
+          <a
+            href="/booking"
+            data-ga-event="clear_estimate_click"
+            data-ga-label="knob-and-tube-wiring-replacement__hero-booking">request a walkthrough</a
+          >{' '}
+          — or{' '}
+          <a
+            href={smsHref}
+            data-ga-event="text_panel_photo_click"
+            data-ga-label="knob-and-tube-wiring-replacement__hero-sms">text a photo of the wiring</a
+          >.
+        </p>
+        <p class="cta-microcopy">Licensed &amp; insured (MI #6220430) · Most calls returned within 1 business day.</p>
+      </div>
+    </section>
+    <div class="trust-strip">
+      <div class="container">
+        <div class="trust-badges">
+          <span class="badge">&#10004; Licensed &amp; Insured</span>
+          <span class="badge">MI License #6220430</span>
+          <span class="badge">&#128274; Workmanship Guarantee</span>
+          <span class="badge">Owner-Operated</span>
+        </div>
+      </div>
+    </div>
+    <section class="service-detail">
+      <div class="container">
+        <p>
+          Knob-and-tube wiring (K&amp;T) was the standard way to wire a house from roughly 1880 to 1940, and plenty of
+          West Michigan homes still have it, entirely or in patches. It is not automatically unsafe. It becomes a
+          problem when it is buried in insulation, spliced by amateurs, overloaded by modern appliances, or when an
+          insurer will not write the policy.
+        </p>
+
+        <h2>Not Sure It's Knob and Tube?</h2>
+        <p>The easiest places to look are an unfinished basement and the attic:</p>
+        <ul>
+          <li>Single wires run through open air, with the two wires of a circuit often about a foot apart</li>
+          <li>
+            Porcelain knobs holding the wire along the framing, and porcelain tubes where it passes through a joist or
+            stud
+          </li>
+          <li>Cloth or rubberized-cloth covering on the wire instead of a plastic jacket</li>
+          <li>Two-prong outlets are a clue, not proof</li>
+        </ul>
+        <p>
+          Look, don't touch. Treat every one of these wires as live, even if it looks abandoned. The old covering can be
+          brittle, so don't move the wires or dig through attic insulation to find them. If you aren't sure what you're
+          looking at,{' '}
+          <a
+            href={smsHref}
+            data-ga-event="text_panel_photo_click"
+            data-ga-label="knob-and-tube-wiring-replacement__identify-sms">text us a photo</a
+          >.
+        </p>
+        <p>
+          If you smell burning or see scorch marks at an outlet or switch, read{' '}
+          <a href="/blog/burning-smell-from-outlet">what to do about a burning smell from an outlet</a>{' '}
+          and call us. If you see smoke or flames, get out and call 911.
+        </p>
+
+        <h2>When Knob and Tube Becomes a Problem</h2>
+        <p>The wire itself is rarely what fails. The trouble usually comes from one of five things:</p>
+        <ol>
+          <li>
+            <strong>Insulation over it.</strong> K&amp;T was designed to shed heat into open air. Blown-in cellulose, fiberglass
+            batts or foam can trap that heat and break down the wire's covering. This is the single biggest reason insurers
+            refuse coverage, and the electrical code prohibits insulation surrounding knob-and-tube conductors (NEC 394.12).
+          </li>
+          <li>
+            <strong>Amateur splices.</strong> Modern cable joined to K&amp;T with wire nuts buried inside a wall is illegal
+            and a fire risk. Wherever modern cable meets K&amp;T, the connection has to be made in a junction box that stays
+            accessible.
+          </li>
+          <li>
+            <strong>Overloading.</strong> These circuits were designed for 1920s loads: a few lamps and maybe a radio. A
+            window air conditioner, a microwave and a space heater ask the wire to shed heat it can't.
+          </li>
+          <li>
+            <strong>No ground.</strong> K&amp;T circuits have two wires and no grounding conductor. A three-prong outlet
+            on one of these circuits is misleading, and it is a code violation unless the outlet is GFCI-protected and labelled
+            "No Equipment Ground". GFCI protection reduces the shock risk, but it does not add a ground.
+          </li>
+          <li>
+            <strong>Damaged covering.</strong> Where wires pass through framing or run near attic joists, wear or rodents
+            can expose the conductor.
+          </li>
+        </ol>
+        <p>
+          For the background, see our guide:{' '}
+          <a href="/blog/knob-and-tube-wiring-what-to-do">knob-and-tube wiring, what it is and whether it is safe</a>.
+        </p>
+
+        <h2>Partial or Full Knob and Tube Rewiring: Three Options</h2>
+        <ul>
+          <li>
+            <strong>Partial replacement.</strong> We replace the K&amp;T we can reach in the basement and attic and leave
+            intact runs in finished walls if they pass inspection. Those wall runs stay live, and the walls stay closed.
+            This is the smallest scope.
+          </li>
+          <li>
+            <strong>Full replacement.</strong> All of the K&amp;T is replaced with modern cable. That means opening walls
+            and ceilings, so it fits best with a remodel or renovation when they are already open.
+          </li>
+          <li>
+            <strong>What your insurer requires.</strong> We replace the sections your carrier needs replaced to keep the
+            policy active, plus any amateur splices we find along the way. The scope lands somewhere between partial and
+            full.
+          </li>
+        </ul>
+
+        <h2>How We Replace Knob and Tube Wiring</h2>
+        <ol>
+          <li>
+            Inspect and map — We open the panel, trace the circuits, and sample outlets and switches in each area to
+            find which circuits are still K&amp;T and, where we can get to them, where insulation touches them and where
+            they have been spliced.
+          </li>
+          <li>
+            Agree on the scope — You get a written estimate for each path that fits your house. Nothing starts until
+            you've chosen.
+          </li>
+          <li>
+            Replace — We run modern grounded cable, make the connections in accessible junction boxes, and disconnect
+            any abandoned K&amp;T at both ends.
+          </li>
+          <li>
+            Close out — We pull the permit, coordinate the inspection, and hand you the paperwork for your insurer: the
+            written scope, the closed permit, and a signed work statement.
+          </li>
+        </ol>
+
+        <h2>What Drives the Cost of Knob and Tube Replacement</h2>
+        <p>
+          We do a no-obligation walkthrough and give you a written estimate, because the price depends on your house. A
+          full documented inspection is quoted at a flat rate before the visit.
+        </p>
+        <ul>
+          <li>How many feet of K&amp;T are still in service</li>
+          <li>How easy the walls, attic and basement are to get into</li>
+          <li>How many outlets, switches and light fixtures have to be reconnected</li>
+          <li>How much drywall and plaster repair follows the rewire</li>
+          <li>What your insurance carrier specifically requires</li>
+          <li>Permit and inspection fees where you live</li>
+        </ul>
+
+        <h2>How Long a Knob and Tube Rewire Takes</h2>
+        <p>
+          For a 2,000 square foot house, a full rewire with modest demolition usually takes two to four weeks, depending
+          on access and finishes. With the walls already open during a renovation, it is closer to one to two weeks.
+        </p>
+
+        <h2>Where We Do This Work</h2>
+        <p>
+          We see knob-and-tube most often in Grand Rapids' historic neighborhoods (Heritage Hill, Eastown and East
+          Hills) and in older homes in Holland, and we do this work across Holland, Grand Rapids and Allegan. See{' '}
+          <a href="/code-corrections-grand-rapids-mi">code corrections in Grand Rapids</a>{' '}
+          and{' '}
+          <a href="/code-corrections-holland-mi">code corrections in Holland</a>.
+        </p>
+
+        <h2>Knob and Tube FAQs</h2>
+        {
+          faqs.map((f) => (
+            <p>
+              <strong>{f.q}</strong>
+              <br />
+              {f.a}
+            </p>
+          ))
+        }
+      </div>
+    </section>
+    <section class="container section-pad">
+      <h2>Related reading</h2>
+      <ul>
+        <li>
+          <a href="/blog/knob-and-tube-wiring-what-to-do"
+            >Knob-and-tube wiring: when to replace it and when to leave it</a
+          >
+        </li>
+        <li><a href="/blog/aluminum-wiring-what-to-do">Aluminum wiring: what to do if you have it</a></li>
+        <li><a href="/blog/buying-house-electrical-concerns">Buying an older house: the electrical concerns</a></li>
+        <li><a href="/glossary/knob-and-tube">Glossary: knob-and-tube wiring</a></li>
+      </ul>
+    </section>
+    <section class="container section-pad">
+      <h2>Related services</h2>
+      <ul>
+        <li><a href="/code-corrections">Electrical code corrections</a></li>
+        <li><a href="/panel-upgrades">Electrical panel upgrades</a></li>
+        <li><a href="/electrical-repairs">Electrical repairs and troubleshooting</a></li>
+      </ul>
+    </section>
+    <section class="cta-section">
+      <h2>Think You Have Knob and Tube?</h2>
+      <p>
+        Call{' '}
+        <a href="tel:+16163347159" data-ga-event="phone_click" data-ga-label="knob-and-tube-wiring-replacement__phone"
+          >(616) 334-7159</a
+        >{' '}
+        or email <a href="mailto:info@toptier-electrical.com">info@toptier-electrical.com</a> to set up a walkthrough.
+      </p>
+      <a
+        href="/booking"
+        class="btn btn-primary"
+        data-ga-event="clear_estimate_click"
+        data-ga-label="Request a Walkthrough"
+        data-ga-destination="/booking">Request a Walkthrough</a
+      >
+      <p class="cta-microcopy">Licensed &amp; insured (MI #6220430) · Most calls returned within 1 business day.</p>
+    </section>
+  </main>
+</TTELayout>

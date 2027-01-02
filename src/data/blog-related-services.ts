@@ -29,6 +29,9 @@
 //     ├── do-i-need-a-panel-upgrade-for-an-ev-charger
 //     └── blog-ev-charging
 //
+//   /knob-and-tube-wiring-replacement
+//     └── knob-and-tube-wiring-what-to-do
+//
 //   /electrical-repairs  (+ /code-corrections)
 //     ├── flickering-lights-when-to-worry
 //     ├── burning-smell-from-outlet
@@ -117,6 +120,7 @@ export const blogRelatedServices: Record<string, RelatedService[]> = {
     { href: '/panel-upgrades', label: 'Electrical Panel Upgrades' },
   ],
   'knob-and-tube-wiring-what-to-do': [
+    { href: '/knob-and-tube-wiring-replacement', label: 'Knob and Tube Wiring Replacement' },
     { href: '/code-corrections', label: 'Code-Compliance Work' },
     { href: '/electrical-repairs', label: 'Repair Service' },
   ],
