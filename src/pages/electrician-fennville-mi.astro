@@ -7,12 +7,42 @@ import GalleryThumb from '~/components/GalleryThumb.astro';
   <section class="container section-pad">
     <h2>Jobs We've Done in Fennville</h2>
     <ul>
-      <li><a href="/ev-chargers">EV charger installation</a></li>
       <li>
-        <a href="/generators">Generator interlock</a> installation, so a portable generator can power the home through the
-        panel
+        A large home: a Generac <a href="/generators">generator</a>, a Tesla
+        <a href="/ev-chargers">EV charger</a> and custom fixtures
       </li>
+      <li>Generator interlock installation, so a portable generator can power the home through the panel</li>
     </ul>
+    <figure class="hub-review">
+      <div class="hub-review__stars" aria-label="5 out of 5 stars">★★★★★</div>
+      <blockquote>
+        Carl did amazing work. Passed inspections on my large house without issue. He installed a generac generator,
+        Tesla charger, custome fixtures, and all the other stuff perfectly. 10/10 recommend
+      </blockquote>
+      <figcaption>— Bern · generator, Tesla charger and fixtures in Fennville · Google review</figcaption>
+    </figure>
+    <style>
+      .hub-review {
+        margin: 16px 0;
+        padding: 16px;
+        border: 1px solid rgba(0, 0, 0, 0.12);
+        border-radius: 8px;
+        background: rgba(0, 0, 0, 0.02);
+      }
+      .hub-review__stars {
+        color: #d4a017;
+        letter-spacing: 2px;
+        margin-bottom: 8px;
+      }
+      .hub-review blockquote {
+        margin: 0 0 8px 0;
+        line-height: 1.5;
+      }
+      .hub-review figcaption {
+        color: rgba(0, 0, 0, 0.7);
+        font-size: 14px;
+      }
+    </style>
   </section>
   <section class="container section-pad-tight">
     <h2>Recent Work in Fennville</h2>
