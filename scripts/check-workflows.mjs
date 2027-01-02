@@ -14,6 +14,7 @@ const required = [
   'npm run check:route-governance',
   'npm run check:redirects-cloudflare',
   'npm run check:redirect-resolution',
+  'npm run check:glued-text',
   'npm run test:contact-function',
   'npm run test:middleware',
   'npm run check:review-schema-policy',
