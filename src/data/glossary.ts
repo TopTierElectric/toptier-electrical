@@ -426,6 +426,7 @@ We assess K&T scope honestly — what's live, what's abandoned, and what actuall
     relatedTerms: ['nm-b-cable', 'bonding-vs-grounding', 'ampacity'],
     relatedPosts: ['knob-and-tube-wiring-what-to-do', 'buying-house-electrical-concerns'],
     relatedServices: [
+      { href: '/knob-and-tube-wiring-replacement', label: 'Knob and tube wiring replacement' },
       { href: '/code-corrections', label: 'Electrical code corrections' },
       { href: '/electrical-repairs', label: 'Electrical repairs and troubleshooting' },
     ],

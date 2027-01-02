@@ -58,6 +58,9 @@ jobs:
       - name: Check redirect resolution against the build
         run: npm run check:redirect-resolution
 
+      - name: Check for words run together around links
+        run: npm run check:glued-text
+
       - name: Test contact form function
         run: npm run test:contact-function
 

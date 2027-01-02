@@ -35,6 +35,7 @@
     "check:workflows": "node scripts/check-workflows.mjs",
     "check:redirects-cloudflare": "node scripts/check-redirects-cloudflare.mjs",
     "check:redirect-resolution": "node scripts/check-redirect-resolution.mjs",
+    "check:glued-text": "node scripts/check-glued-text.mjs",
     "test:contact-function": "node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/test-contact-function.mjs",
     "test:middleware": "node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/test-middleware.mjs",
     "check:navigation-sim": "node scripts/check-navigation-sim.mjs",

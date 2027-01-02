@@ -500,6 +500,22 @@ header nav a:focus {
   color: var(--brand-slate);
   font-weight: 500;
 }
+/* Inside the navy hero the pill's default dark text could not be read
+   (the "5.0" was black on navy). Light text and a light outline there. */
+.hero .hero-rating {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.25);
+}
+.hero .hero-rating .count {
+  color: rgba(255, 255, 255, 0.88);
+}
+.hero .cta-microcopy {
+  color: rgba(255, 255, 255, 0.82);
+}
+.hero .cta-microcopy strong {
+  color: #ffffff;
+}
 
 /* Trust microcopy under primary CTAs. Pairs with the existing
    `.btn-primary` rhythm to add reassurance ("licensed & insured, calls
