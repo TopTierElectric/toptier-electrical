@@ -3,4 +3,12 @@ import ServiceCityPage from '~/components/pages/ServiceCityPage.astro';
 import { services, cities } from '~/data/service-city-config';
 ---
 
-<ServiceCityPage service={services['ev-chargers']} city={cities['ada-mi']} />
+<ServiceCityPage service={services['ev-chargers']} city={cities['ada-mi']}>
+  <section class="container section-pad">
+    <h2>EV Chargers We've Installed in Ada</h2>
+    <p>
+      We have installed EV chargers in Ada. Our other EV charger installs include Grand Rapids, East Grand Rapids,
+      Forest Hills, Byron Center, Hudsonville, Zeeland, Allegan, Fennville and South Haven.
+    </p>
+  </section>
+</ServiceCityPage>

@@ -5,6 +5,53 @@ import { services, cities } from '~/data/service-city-config';
 ---
 
 <ServiceCityPage service={services['panel-upgrades']} city={cities['grand-rapids-mi']}>
+  <section class="container section-pad">
+    <h2>Panel Upgrades We've Done in Grand Rapids</h2>
+    <p>Two Grand Rapids customers we did panel upgrades for left these reviews:</p>
+    <figure class="hub-review">
+      <div class="hub-review__stars" aria-label="5 out of 5 stars">★★★★★</div>
+      <blockquote>
+        We cannot recommend Carl enough! After speaking with 2 electricians before him that fell through, we were
+        nervous. We needed an electric panel upgrade and he came over right away to give us a quote and worked with us
+        on a date and what was needed to apply for permits. He kept us updated the entire time and was very upfront
+        about everything… Such a nice gentleman to work with — he also made sure our power was turned back on same day
+        after dealing with the electric company instead of making us wait until Monday (this was on a Friday).
+      </blockquote>
+      <figcaption>— Kayley Maguire · panel upgrade in Grand Rapids · Google review</figcaption>
+    </figure>
+    <figure class="hub-review">
+      <div class="hub-review__stars" aria-label="5 out of 5 stars">★★★★★</div>
+      <blockquote>
+        We used Top Tier on our first rental home Carl was quick to get the work done before we rented out the home . We
+        also a few months later used his services a second time — we had a small fire on our rental due to an old fan
+        that failed due to age. He was out the same day of our loss and installed a new one for us. He was actually the
+        only electrician of various I called to go out and check it the same day.
+      </blockquote>
+      <figcaption>— Lupita Cervantes · panel upgrade on a rental home in Grand Rapids · Google review</figcaption>
+    </figure>
+    <style>
+      .hub-review {
+        margin: 16px 0;
+        padding: 16px;
+        border: 1px solid rgba(0, 0, 0, 0.12);
+        border-radius: 8px;
+        background: rgba(0, 0, 0, 0.02);
+      }
+      .hub-review__stars {
+        color: #d4a017;
+        letter-spacing: 2px;
+        margin-bottom: 8px;
+      }
+      .hub-review blockquote {
+        margin: 0 0 8px 0;
+        line-height: 1.5;
+      }
+      .hub-review figcaption {
+        color: rgba(0, 0, 0, 0.7);
+        font-size: 14px;
+      }
+    </style>
+  </section>
   <section class="container section-pad-tight">
     <h2>Recent Panel Work in Grand Rapids</h2>
     <div class="proof-grid">
